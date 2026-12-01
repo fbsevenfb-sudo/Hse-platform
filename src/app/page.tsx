@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import HSEAssistant from "@/components/hse-assistant";
 
 type Task = {
   id: string;
@@ -187,7 +188,7 @@ export default function Home() {
               }
             </div>
           </div>
-          <aside className="work-panel assistant-panel"><span className="ai-orb">✳</span><span className="eyebrow green">AI HSE COPILOT</span><h2>مساعدك في مهام السلامة</h2><p>سيتم تفعيل المساعد ليدعم إعداد التقارير، تحليل الملاحظات، تجهيز التفتيش والتعلم من المراجع الموثوقة.</p><div className="coming-note">قيد التجهيز · بدون ربط API مدفوع</div></aside>
+          <HSEAssistant />
         </section>
         <section className="modules-section" id="modules"><span className="eyebrow">YOUR HSE TOOLKIT</span><h2>أقسام مساحة العمل</h2><div className="mini-modules">
           <article><b>01 / التفتيش</b><h3>التفتيش الميداني</h3><p>قوائم تحقق وملاحظات ومتابعة الإغلاق.</p></article>
