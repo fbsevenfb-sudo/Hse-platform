@@ -1,73 +1,202 @@
-const modules = [
-  { icon: "⌕", title: "Field inspections", desc: "Prepare checklists, capture findings and track close-out.", tag: "FIELD" },
-  { icon: "◈", title: "Risk assessment", desc: "Structure hazards, evaluate risk and plan controls.", tag: "RISK" },
-  { icon: "▤", title: "Daily work log", desc: "Organize activities, observations and shift handovers.", tag: "DAILY" },
-  { icon: "✳", title: "Incident & near miss", desc: "Record events, investigate causes and follow actions.", tag: "REPORTING" },
-  { icon: "⌂", title: "HSE learning", desc: "Build competencies with guided lessons and practice.", tag: "GROWTH" },
-  { icon: "▧", title: "Knowledge library", desc: "Keep trusted references, procedures and your documents.", tag: "REFERENCES" },
-];
+"use client";
 
-const priorities = [
-  ["Set up your HSE profile", "Add your role, industry and work environment.", "START HERE"],
-  ["Build your first inspection", "Choose a work area and create a practical checklist.", "NEXT STEP"],
-  ["Set a weekly learning goal", "Choose one HSE competency to strengthen.", "DEVELOPMENT"],
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
+
+type Task = {
+  id: string;
+  title: string;
+  category: string;
+  priority: string;
+  status: string;
+  due_date: string | null;
+};
+
+const categories = [
+  ["daily", "عمل يومي"], ["inspection", "تفتيش"], ["risk", "تقييم مخاطر"],
+  ["reporting", "تقارير"], ["learning", "تطوير مهني"], ["follow_up", "متابعة"],
+  ["other", "أخرى"],
 ];
 
 export default function Home() {
+  const supabase = useMemo(() => {
+    try { return createClient(); } catch { return null; }
+  }, []);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [message, setMessage] = useState("");
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskCategory, setTaskCategory] = useState("daily");
+  const [taskPriority, setTaskPriority] = useState("medium");
+  const [taskDate, setTaskDate] = useState("");
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return; }
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user);
+      setLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!supabase || !user) { setTasks([]); return; }
+    let active = true;
+    supabase.from("personal_tasks").select("id,title,category,priority,status,due_date")
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setMessage(error.message);
+        else setTasks((data ?? []) as Task[]);
+      });
+    return () => { active = false; };
+  }, [supabase, user]);
+
+  async function handleAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setMessage("جارٍ تنفيذ الطلب...");
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({
+        email, password, options: { data: { full_name: fullName } },
+      });
+      if (error) setMessage(error.message);
+      else if (!data.session) setMessage("تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده ثم سجّل الدخول.");
+      else setMessage("أهلاً بك! تم إنشاء حسابك.");
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      setMessage(error ? error.message : "تم تسجيل الدخول بنجاح.");
+    }
+  }
+
+  async function addTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !user || !taskTitle.trim()) return;
+    const { data, error } = await supabase.from("personal_tasks").insert({
+      user_id: user.id, title: taskTitle.trim(), category: taskCategory,
+      priority: taskPriority, due_date: taskDate || null,
+    }).select("id,title,category,priority,status,due_date").single();
+    if (error) { setMessage(error.message); return; }
+    setTasks((current) => [data as Task, ...current]);
+    setTaskTitle(""); setTaskDate(""); setMessage("تمت إضافة المهمة.");
+  }
+
+  async function toggleTask(task: Task) {
+    if (!supabase) return;
+    const status = task.status === "completed" ? "open" : "completed";
+    const { error } = await supabase.from("personal_tasks").update({ status }).eq("id", task.id);
+    if (error) { setMessage(error.message); return; }
+    setTasks((current) => current.map((item) => item.id === task.id ? { ...item, status } : item));
+  }
+
+  async function signOut() {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setMessage("تم تسجيل الخروج.");
+  }
+
+  if (loading) return <main className="auth-screen"><div className="auth-card">جارٍ تجهيز مساحة العمل...</div></main>;
+
+  if (!supabase) return (
+    <main className="auth-screen"><section className="auth-card">
+      <div className="brand-mark">H</div><p className="eyebrow green">HSE WORKSTATION</p>
+      <h1>نحتاج إعداد الاتصال</h1>
+      <p>أضف متغيرات Supabase في إعدادات Vercel ثم أعد النشر.</p>
+      <code>NEXT_PUBLIC_SUPABASE_URL</code>
+      <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>
+    </section></main>
+  );
+
+  if (!user) return (
+    <main className="auth-screen"><section className="auth-card">
+      <div className="auth-brand"><span className="brand-mark">H</span><span>HSE / WORKSTATION</span></div>
+      <p className="eyebrow green">مساحة عملك المهنية</p>
+      <h1>{mode === "signin" ? "مرحباً بعودتك" : "أنشئ حسابك"}</h1>
+      <p className="auth-intro">مكان واحد لتنظيم مهام السلامة وتطوير خبرتك المهنية.</p>
+      <form className="auth-form" onSubmit={handleAuth}>
+        {mode === "signup" && <label>الاسم الكامل<input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="اسمك" /></label>}
+        <label>البريد الإلكتروني<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" /></label>
+        <label>كلمة المرور<input required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8 أحرف على الأقل" /></label>
+        <button className="primary-btn full" type="submit">{mode === "signin" ? "تسجيل الدخول" : "إنشاء الحساب"}</button>
+      </form>
+      <button className="text-btn" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); }}>
+        {mode === "signin" ? "ليس لديك حساب؟ أنشئ حساباً" : "لديك حساب؟ سجّل الدخول"}
+      </button>
+      {message && <p className="notice">{message}</p>}
+      <p className="auth-foot">بياناتك محفوظة في مساحة خاصة بحسابك.</p>
+    </section></main>
+  );
+
+  const openCount = tasks.filter((task) => task.status !== "completed").length;
+  const doneCount = tasks.length - openCount;
+
   return (
-    <main className="shell">
-      <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">H</span><span>HSE<span className="muted"> / WORKSTATION</span></span></div>
-        <div className="workspace-label">PERSONAL WORKSPACE</div>
-        <nav>
-          <a className="nav-item active" href="#"><span>▦</span> Overview</a>
-          <a className="nav-item" href="#modules"><span>⌕</span> Inspections</a>
-          <a className="nav-item" href="#modules"><span>◈</span> Risk management</a>
-          <a className="nav-item" href="#modules"><span>▤</span> Daily work log</a>
-          <a className="nav-item" href="#modules"><span>✳</span> Incidents</a>
-          <a className="nav-item" href="#modules"><span>⌂</span> Learning</a>
-          <a className="nav-item" href="#modules"><span>▧</span> Knowledge library</a>
+    <main className="app-shell" dir="rtl">
+      <aside className="app-sidebar">
+        <div className="auth-brand"><span className="brand-mark">H</span><span>HSE <small>/ WORKSTATION</small></span></div>
+        <p className="side-caption">مساحة العمل الشخصية</p>
+        <nav className="app-nav">
+          <a className="selected" href="#overview">▦　نظرة عامة</a>
+          <a href="#tasks">☷　مهامي اليومية</a>
+          <a href="#modules">⌕　التفتيش الميداني</a>
+          <a href="#modules">◈　إدارة المخاطر</a>
+          <a href="#modules">▤　التقارير والحوادث</a>
+          <a href="#modules">⌂　التطوير المهني</a>
+          <a href="#modules">▧　مكتبة المعرفة</a>
         </nav>
-        <div className="sidebar-bottom"><div className="status-dot" /> PERSONAL EDITION <span className="version">v0.1</span></div>
+        <div className="sidebar-user"><span className="avatar">{(user.email ?? "H").slice(0,1).toUpperCase()}</span><div><b>{user.user_metadata.full_name || "مساحة عملي"}</b><small>{user.email}</small></div></div>
       </aside>
-
-      <section className="content">
-        <header className="topbar">
-          <div><div className="eyebrow">YOUR HSE COMMAND CENTER</div><div className="date-line">Personal HSE workspace</div></div>
-          <div className="profile"><span className="avatar">H</span><span>My workspace</span></div>
-        </header>
-
-        <section className="hero">
-          <div className="hero-copy">
-            <div className="eyebrow green">SAFETY STARTS WITH PREPARATION</div>
-            <h1>Make every workday<br/><span>safer and smarter.</span></h1>
-            <p>Your personal space to manage HSE work, strengthen your skills and turn safety knowledge into practical action.</p>
-            <a className="primary-btn" href="#modules">Explore your workspace <span>↗</span></a>
-          </div>
-          <div className="hero-graphic" aria-hidden="true">
-            <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-            <div className="shield"><span>✓</span></div>
-            <div className="graphic-caption"><span className="pulse" /> PREVENT · PROTECT · IMPROVE</div>
-          </div>
+      <section className="app-content" id="overview">
+        <header className="app-topbar"><div><span className="eyebrow">HSE PERSONAL COMMAND CENTER</span><h2>مساحة عملك</h2></div><button className="logout-btn" onClick={signOut}>تسجيل الخروج ↗</button></header>
+        <section className="welcome-banner">
+          <div><span className="eyebrow green">خطوة يومية نحو بيئة عمل أكثر أماناً</span><h1>خلّ السلامة <em>أسلوب عمل.</em></h1>
+          <p>نظّم مهامك، تابع ملاحظاتك، وطوّر خبرتك في الصحة والسلامة والبيئة من مكان واحد.</p></div>
+          <div className="welcome-symbol" aria-hidden="true">✓</div>
         </section>
-
-        <section className="section-block">
-          <div className="section-heading"><div><div className="eyebrow">YOUR DAILY SYSTEM</div><h2>HSE work modules</h2></div><span className="section-note">BUILT AROUND YOUR WORK</span></div>
-          <div className="module-grid" id="modules">
-            {modules.map((m) => <article className="module-card" key={m.title}><div className="module-top"><span className="module-icon">{m.icon}</span><span className="module-tag">{m.tag}</span></div><h3>{m.title}</h3><p>{m.desc}</p><a href="#" aria-label={`Open ${m.title}`}>Explore <span>→</span></a></article>)}
-          </div>
+        <section className="stats-grid">
+          <article><span>إجمالي المهام</span><strong>{tasks.length}</strong><small>المهام المسجلة</small></article>
+          <article><span>مهام مفتوحة</span><strong>{openCount}</strong><small>تحتاج إلى متابعة</small></article>
+          <article><span>مهام مكتملة</span><strong>{doneCount}</strong><small>إنجازاتك المسجلة</small></article>
         </section>
-
-        <section className="bottom-grid">
-          <div className="panel">
-            <div className="eyebrow">RECOMMENDED SETUP</div><h2>Your first steps</h2>
-            {priorities.map((p,i)=><div className="step" key={p[0]}><span className="step-number">0{i+1}</span><div><h3>{p[0]}</h3><p>{p[1]}</p></div><span className="step-tag">{p[2]}</span></div>)}
+        <section className="task-layout" id="tasks">
+          <div className="work-panel">
+            <div className="panel-heading"><div><span className="eyebrow">DAILY EXECUTION</span><h2>مهامي اليومية</h2></div><span className="soft-pill">قائمة شخصية</span></div>
+            <form className="task-form" onSubmit={addTask}>
+              <label className="wide">عنوان المهمة<input required value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="مثال: تنفيذ جولة تفتيش في منطقة العمل" /></label>
+              <label>التصنيف<select value={taskCategory} onChange={(e) => setTaskCategory(e.target.value)}>{categories.map(([v,l]) => <option value={v} key={v}>{l}</option>)}</select></label>
+              <label>الأولوية<select value={taskPriority} onChange={(e) => setTaskPriority(e.target.value)}><option value="low">منخفضة</option><option value="medium">متوسطة</option><option value="high">عالية</option><option value="urgent">عاجلة</option></select></label>
+              <label>تاريخ الاستحقاق<input type="date" value={taskDate} onChange={(e) => setTaskDate(e.target.value)} /></label>
+              <button className="primary-btn task-submit" type="submit">+ إضافة المهمة</button>
+            </form>
+            <div className="task-list">
+              {tasks.length === 0 ? <div className="empty-state"><span>☷</span><b>مساحة المهام جاهزة</b><p>أضف أول مهمة HSE لتبدأ بتنظيم يومك.</p></div> :
+                tasks.map((task) => <article className={`task-row ${task.status === "completed" ? "is-done" : ""}`} key={task.id}>
+                  <button className="check-task" onClick={() => toggleTask(task)} aria-label="تغيير حالة المهمة">{task.status === "completed" ? "✓" : ""}</button>
+                  <div className="task-main"><b>{task.title}</b><small>{categories.find(([v]) => v === task.category)?.[1] ?? "أخرى"} {task.due_date ? ` · ${task.due_date}` : ""}</small></div>
+                  <span className={`priority priority-${task.priority}`}>{({low:"منخفضة",medium:"متوسطة",high:"عالية",urgent:"عاجلة"} as Record<string,string>)[task.priority]}</span>
+                </article>)
+              }
+            </div>
           </div>
-          <div className="ai-panel">
-            <div className="ai-symbol">✳</div><div className="eyebrow green">AI SUPPORT · READY TO CONNECT</div><h2>Your HSE copilot</h2><p>Use AI to draft reports, organize inspections, explain safety concepts and support your learning — with source checks and human review.</p><div className="ai-foot"><span className="status-dot" /> AI provider not configured</div>
-          </div>
+          <aside className="work-panel assistant-panel"><span className="ai-orb">✳</span><span className="eyebrow green">AI HSE COPILOT</span><h2>مساعدك في مهام السلامة</h2><p>سيتم تفعيل المساعد ليدعم إعداد التقارير، تحليل الملاحظات، تجهيز التفتيش والتعلم من المراجع الموثوقة.</p><div className="coming-note">قيد التجهيز · بدون ربط API مدفوع</div></aside>
         </section>
-        <footer><span>HSE WORKSTATION</span><span>Built for learning, prevention and continuous improvement.</span></footer>
+        <section className="modules-section" id="modules"><span className="eyebrow">YOUR HSE TOOLKIT</span><h2>أقسام مساحة العمل</h2><div className="mini-modules">
+          <article><b>01 / التفتيش</b><h3>التفتيش الميداني</h3><p>قوائم تحقق وملاحظات ومتابعة الإغلاق.</p></article>
+          <article><b>02 / المخاطر</b><h3>تقييم المخاطر</h3><p>تحديد الأخطار وتخطيط وسائل التحكم.</p></article>
+          <article><b>03 / الأداء</b><h3>الحوادث والتقارير</h3><p>تسجيل الوقائع والتحقيق والإجراءات.</p></article>
+          <article><b>04 / النمو</b><h3>التطوير المهني</h3><p>أهداف تعلم وبناء كفاءات HSE.</p></article>
+        </div></section>
+        <footer className="app-footer">HSE WORKSTATION <span>التعلم · الوقاية · التحسين المستمر</span></footer>
+        {message && <div className="toast" role="status">{message}</div>}
       </section>
     </main>
   );
