@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
 
   let imagePart: { inlineData: { mimeType: string; data: string } } | null = null;
   if (body.image) {
-    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.image.dataUrl || "");
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec((typeof body.image.dataUrl === "string" ? body.image.dataUrl : ""));
     if (!match || match[2].length > 4_200_000) {
       return NextResponse.json({ error: "الصورة غير صالحة أو أكبر من الحد المسموح (3 MB). استخدم JPG أو PNG أو WebP." }, { status: 400 });
     }
