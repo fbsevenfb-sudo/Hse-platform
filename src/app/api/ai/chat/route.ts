@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
   if (body.image) {
     const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.image.dataUrl || "");
     if (!match || match[2].length > 4_200_000) {
-      return NextResponse.json({ error: "الصورة غير صالحة أو أكبر من الحد المسموح (5 MB). استخدم JPG أو PNG أو WebP." }, { status: 400 });
+      return NextResponse.json({ error: "الصورة غير صالحة أو أكبر من الحد المسموح (3 MB). استخدم JPG أو PNG أو WebP." }, { status: 400 });
     }
     imagePart = { inlineData: { mimeType: match[1], data: match[2] } };
   }
