@@ -24,8 +24,8 @@ export default function HSEAssistant() {
       setNotice("ارفق صورة بصيغة JPG أو PNG أو WebP.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setNotice("حجم الصورة يجب ألا يتجاوز 5 MB.");
+    if (file.size > 3 * 1024 * 1024) {
+      setNotice("حجم الصورة يجب ألا يتجاوز 3 MB.");
       return;
     }
     const reader = new FileReader();
