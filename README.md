@@ -10,13 +10,14 @@ A personal HSE workspace focused on daily operational support and professional d
 - Incident and near-miss reporting
 - HSE learning and competency development
 - Trusted knowledge and reference library
-- HSE AI assistant foundation with authenticated server-side model access
+- Authenticated HSE AI assistant with text and image input
 
 ## Technology
 
 - Next.js App Router + TypeScript
 - Supabase Auth and database
 - Vercel deployment target
+- Google Gemini Developer API (free tier configuration only)
 
 ## Local development
 
@@ -32,12 +33,14 @@ Required Supabase variables:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-Optional AI variables (leave unset until an AI provider and any associated cost are explicitly approved):
+AI variables:
 
-- `OPENAI_API_KEY` — server-side secret only; never use a `NEXT_PUBLIC_` prefix
-- `HSE_AI_MODEL` — exact model identifier enabled for the API key
+- `GEMINI_API_KEY` — server-side secret from Google AI Studio; never use a `NEXT_PUBLIC_` prefix
+- `HSE_AI_MODEL` — optional exact Gemini model ID; defaults to `gemini-2.5-flash`
 
-The assistant UI is available without these AI variables, but model replies remain disabled until they are configured. ChatGPT subscriptions do not include API usage; API billing is separate. Do not add a paid key or enable paid usage without explicit approval.
+For a strictly free setup, use the Gemini API free tier and do not link a billing account or enable paid usage. Requests stop when the provider's free quota is reached; the application does not automatically fall back to a paid model. Free-tier requests may be used by Google to improve products, so do not submit confidential workplace records, personal data, identifiable photos, or restricted company documents. Review Google's current terms and limits before production use.
+
+The assistant UI and server route are prepared, but replies require a Gemini API key to be configured in the deployment environment. ChatGPT subscriptions do not include API usage.
 
 Never expose a Supabase service-role/secret key or an AI provider key in browser code.
 
@@ -45,6 +48,8 @@ Never expose a Supabase service-role/secret key or an AI provider key in browser
 
 AI features are decision support, not a substitute for competent HSE personnel, field verification, calibrated instruments, or applicable legal requirements. AI-generated findings, risk assessments, reports, and procedures are drafts requiring review and approval. Do not invent legal clauses, standards references, measurements, or source citations.
 
+Image analysis is preliminary visual assistance only. It cannot verify gas concentrations, noise levels, exposure, hidden hazards, or site conditions that are not visible.
+
 ## Deployment
 
-Connect this repository to Vercel with the Next.js preset and root directory `./`. Add only the required Supabase variables first. Add AI variables only after the provider, model, cost, and usage limits are reviewed and approved.
+Connect this repository to Vercel with the Next.js preset and root directory `./`. Keep the required Supabase variables configured. Add `GEMINI_API_KEY` and optionally `HSE_AI_MODEL` only after creating a free-tier key in Google AI Studio. Do not add billing details or upgrade the project for this free-only phase.
