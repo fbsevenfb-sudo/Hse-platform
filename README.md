@@ -36,7 +36,7 @@ Required Supabase variables:
 AI variables:
 
 - `GEMINI_API_KEY` — server-side secret from Google AI Studio; never use a `NEXT_PUBLIC_` prefix
-- `HSE_AI_MODEL` — optional exact Gemini model ID; defaults to `gemini-2.5-flash`
+- `HSE_AI_MODEL` — optional exact Gemini model ID; defaults to `gemini-3.5-flash-lite`
 
 For a strictly free setup, use the Gemini API free tier and do not link a billing account or enable paid usage. Requests stop when the provider's free quota is reached; the application does not automatically fall back to a paid model. Free-tier requests may be used by Google to improve products, so do not submit confidential workplace records, personal data, identifiable photos, or restricted company documents. Review Google's current terms and limits before production use.
 
