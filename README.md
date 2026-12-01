@@ -10,11 +10,12 @@ A personal HSE workspace focused on daily operational support and professional d
 - Incident and near-miss reporting
 - HSE learning and competency development
 - Trusted knowledge and reference library
+- HSE AI assistant foundation with authenticated server-side model access
 
 ## Technology
 
 - Next.js App Router + TypeScript
-- Supabase foundation (existing project)
+- Supabase Auth and database
 - Vercel deployment target
 
 ## Local development
@@ -26,17 +27,24 @@ npm run dev
 
 ## Environment
 
-Supabase integration will be enabled after the project secrets are configured:
+Required Supabase variables:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or the current Supabase publishable key)
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-Never expose a Supabase service-role or secret key in browser code.
+Optional AI variables (leave unset until an AI provider and any associated cost are explicitly approved):
+
+- `OPENAI_API_KEY` — server-side secret only; never use a `NEXT_PUBLIC_` prefix
+- `HSE_AI_MODEL` — exact model identifier enabled for the API key
+
+The assistant UI is available without these AI variables, but model replies remain disabled until they are configured. ChatGPT subscriptions do not include API usage; API billing is separate. Do not add a paid key or enable paid usage without explicit approval.
+
+Never expose a Supabase service-role/secret key or an AI provider key in browser code.
 
 ## Safety and AI principles
 
-AI features must cite their sources, distinguish regulations from guidance and company procedures, and remain decision support. A qualified person must review safety-critical outputs. Do not use AI image analysis as a substitute for calibrated instruments or field verification.
+AI features are decision support, not a substitute for competent HSE personnel, field verification, calibrated instruments, or applicable legal requirements. AI-generated findings, risk assessments, reports, and procedures are drafts requiring review and approval. Do not invent legal clauses, standards references, measurements, or source citations.
 
 ## Deployment
 
-Import this repository into Vercel with the Next.js preset and root directory `./`. Do not add environment variables until the corresponding integration is configured.
+Connect this repository to Vercel with the Next.js preset and root directory `./`. Add only the required Supabase variables first. Add AI variables only after the provider, model, cost, and usage limits are reviewed and approved.
