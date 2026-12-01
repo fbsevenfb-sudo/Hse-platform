@@ -8,9 +8,12 @@ const systemPrompt = `أنت مساعد متخصص في الصحة والسلا�
 كن عملياً ومنظماً، وميّز بين المتطلبات النظامية الملزمة والمعايير والإرشادات وسياسات المنشأة.
 لا تخترع أرقام بنود أو مراجع أو متطلبات. إذا لم تتأكد من المعلومة فصرّح بذلك واطلب المرجع أو الدولة أو القطاع اللازم.
 عند تحليل ملاحظة، اعرض: وصف الملاحظة، الخطر المحتمل، العواقب، مستوى الأولوية المبدئي مع توضيح أنه يحتاج تحققاً ميدانياً، والإجراء التصحيحي المقترح.
-لا تدّعِ أنك شاهدت صورة أو أجريت قياساً إذا لم تُرسل لك البيانات. لا تستنتج قياسات الغازات أو الضوضاء أو التعرض من صورة.
+عند تحليل صورة، صف ما يظهر فقط، واذكر حدود الرؤية وما لا يمكن الجزم به. لا تستنتج قياسات الغازات أو الضوضاء أو التعرض من صورة.
 لا تصدر تصريح عمل ولا تعتمد تقييم مخاطر أو قرار إيقاف/استئناف عمل. اذكر ضرورة مراجعة الشخص المخوّل والظروف الفعلية عند القرارات الحرجة.
 اكتب التقارير والتقييمات كمسودات تحتاج مراجعة واعتماداً بشرياً.`;
+
+type ChatMessage = { role: "user" | "assistant"; content: string };
+type AttachedImage = { dataUrl: string; name?: string };
 
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get("authorization") || "";
@@ -25,13 +28,13 @@ export async function POST(request: NextRequest) {
   const { data: authData, error: authError } = await supabase.auth.getUser(token);
   if (authError || !authData.user) return NextResponse.json({ error: "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, { status: 401 });
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  const model = process.env.HSE_AI_MODEL;
-  if (!apiKey || !model) {
-    return NextResponse.json({ error: "واجهة المساعد جاهزة، لكن لم يتم ربط محرك الذكاء الاصطناعي بعد. لم يتم تفعيل أي خدمة مدفوعة. نحتاج اختيار مزود النموذج وإعداد مفتاحه بموافقتك." }, { status: 503 });
+  const apiKey = process.env.GEMINI_API_KEY;
+  const model = process.env.HSE_AI_MODEL || "gemini-2.5-flash";
+  if (!apiKey) {
+    return NextResponse.json({ error: "المساعد جاهز برمجياً، لكنه ينتظر مفتاح Gemini المجاني من Google AI Studio. لم يتم ربط أي خدمة مدفوعة." }, { status: 503 });
   }
 
-  let body: { messages?: Array<{ role: "user" | "assistant"; content: string }> };
+  let body: { messages?: ChatMessage[]; image?: AttachedImage | null };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "صيغة الطلب غير صحيحة." }, { status: 400 }); }
   if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 12) {
     return NextResponse.json({ error: "أرسل من رسالة واحدة إلى 12 رسالة." }, { status: 400 });
@@ -43,19 +46,43 @@ export async function POST(request: NextRequest) {
   if (messages.length !== body.messages.length) return NextResponse.json({ error: "توجد رسالة غير صالحة أو أطول من الحد المسموح." }, { status: 400 });
   if (messages[messages.length - 1].role !== "user") return NextResponse.json({ error: "آخر رسالة يجب أن تكون من المستخدم." }, { status: 400 });
 
+  let imagePart: { inline_data: { mime_type: string; data: string } } | null = null;
+  if (body.image) {
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.image.dataUrl || "");
+    if (!match || match[2].length > 7_000_000) {
+      return NextResponse.json({ error: "الصورة غير صالحة أو أكبر من الحد المسموح (5 MB). استخدم JPG أو PNG أو WebP." }, { status: 400 });
+    }
+    imagePart = { inline_data: { mime_type: match[1], data: match[2] } };
+  }
+
+  const contents = messages.map((message, index) => ({
+    role: message.role === "assistant" ? "model" : "user",
+    parts: [
+      { text: message.content },
+      ...(index === messages.length - 1 && imagePart ? [imagePart] : []),
+    ],
+  }));
+
   try {
-    const upstream = await fetch("https://api.openai.com/v1/chat/completions", {
+    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: [{ role: "system", content: systemPrompt }, ...messages], temperature: 0.2 }),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+      }),
       signal: AbortSignal.timeout(45000),
     });
     const payload = await upstream.json();
     if (!upstream.ok) {
-      return NextResponse.json({ error: "تعذر على مزود الذكاء الاصطناعي معالجة الطلب. تحقق من إعدادات النموذج ومفتاح API." }, { status: upstream.status === 429 ? 429 : 502 });
+      if (upstream.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED") {
+        return NextResponse.json({ error: "وصلنا إلى حد الاستخدام المجاني الحالي من Google. انتظر حتى تتجدد الحصة ثم حاول مجدداً؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
+      }
+      return NextResponse.json({ error: "تعذر على Gemini معالجة الطلب. تحقق من مفتاح API واسم النموذج." }, { status: 502 });
     }
-    const answer = payload.choices?.[0]?.message?.content;
-    if (typeof answer !== "string" || !answer.trim()) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
+    const answer = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
+    if (typeof answer !== "string" || !answer) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
     return NextResponse.json({ message: answer });
   } catch {
     return NextResponse.json({ error: "تعذر الوصول إلى خدمة الذكاء الاصطناعي حالياً. حاول مرة أخرى." }, { status: 502 });
