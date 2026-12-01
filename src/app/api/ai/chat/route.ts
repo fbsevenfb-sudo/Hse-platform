@@ -79,7 +79,15 @@ export async function POST(request: NextRequest) {
       if (upstream.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED") {
         return NextResponse.json({ error: "وصلنا إلى حد الاستخدام المجاني الحالي من Google. انتظر حتى تتجدد الحصة ثم حاول مجدداً؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
       }
-      return NextResponse.json({ error: "تعذر على Gemini معالجة الطلب. تحقق من مفتاح API واسم النموذج." }, { status: 502 });
+      const providerMessage = typeof payload.error?.message === "string" ? payload.error.message.slice(0, 500) : "Unknown Gemini API error";
+      const providerStatus = typeof payload.error?.status === "string" ? payload.error.status : "UNKNOWN";
+      console.error("Gemini API request failed", { httpStatus: upstream.status, providerStatus, providerMessage });
+      return NextResponse.json({
+        error: "رفضت خدمة Gemini الطلب.",
+        details: providerMessage,
+        providerStatus,
+        httpStatus: upstream.status,
+      }, { status: 502 });
     }
     const answer = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
     if (typeof answer !== "string" || !answer) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
