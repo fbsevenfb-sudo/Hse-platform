@@ -46,13 +46,13 @@ export async function POST(request: NextRequest) {
   if (messages.length !== body.messages.length) return NextResponse.json({ error: "توجد رسالة غير صالحة أو أطول من الحد المسموح." }, { status: 400 });
   if (messages[messages.length - 1].role !== "user") return NextResponse.json({ error: "آخر رسالة يجب أن تكون من المستخدم." }, { status: 400 });
 
-  let imagePart: { inline_data: { mime_type: string; data: string } } | null = null;
+  let imagePart: { inlineData: { mimeType: string; data: string } } | null = null;
   if (body.image) {
     const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(body.image.dataUrl || "");
-    if (!match || match[2].length > 7_000_000) {
+    if (!match || match[2].length > 4_200_000) {
       return NextResponse.json({ error: "الصورة غير صالحة أو أكبر من الحد المسموح (5 MB). استخدم JPG أو PNG أو WebP." }, { status: 400 });
     }
-    imagePart = { inline_data: { mime_type: match[1], data: match[2] } };
+    imagePart = { inlineData: { mimeType: match[1], data: match[2] } };
   }
 
   const contents = messages.map((message, index) => ({
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
+        systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
         generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
       }),
