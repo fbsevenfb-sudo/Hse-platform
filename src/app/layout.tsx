@@ -3,13 +3,13 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "HSE Workstation",
-  description: "Your personal Health, Safety and Environment workspace.",
+  description: "مساحة عملك الشخصية للصحة والسلامة والبيئة والتطوير المهني.",
   applicationName: "HSE Workstation",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="ar" dir="rtl">
       <body>{children}</body>
     </html>
   );
