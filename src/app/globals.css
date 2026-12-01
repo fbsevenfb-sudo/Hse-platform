@@ -64,3 +64,9 @@
 .assistant-composer button:disabled{opacity:.5;cursor:not-allowed}
 .assistant-disclaimer{font-size:9px;line-height:1.7;color:#829087;margin:11px 0 0}
 @media(max-width:650px){.assistant-workspace{padding:15px}.assistant-head{align-items:flex-start}.assistant-title h2{font-size:17px}.assistant-messages{max-height:300px}.chat-message{max-width:96%}.assistant-composer{gap:7px}.assistant-composer button{min-width:62px;padding:10px}}
+
+.assistant-image-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;padding:9px 11px;border:1px solid #344238;border-radius:8px;background:#111915;color:#cbd8ce;font-size:10px}
+.assistant-image-preview button{border:0;background:transparent;color:#f0bd9a;font:inherit;cursor:pointer}
+.assistant-attach{display:flex;align-items:center;justify-content:center;padding:0 11px;border:1px solid #344238;border-radius:8px;color:#cbd8ce;font-size:10px;cursor:pointer;white-space:nowrap}
+.assistant-attach input{display:none}
+@media(max-width:650px){.assistant-composer{flex-wrap:wrap}.assistant-composer textarea{flex-basis:100%}.assistant-attach{min-height:40px}}
