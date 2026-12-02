@@ -189,7 +189,7 @@ export async function POST(request: NextRequest) {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction }] },
             contents,
-            generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+            generationConfig: { temperature: 0.2, maxOutputTokens: 3000 },
           }),
           signal: AbortSignal.timeout(18000),
         });
