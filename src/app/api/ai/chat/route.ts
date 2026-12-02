@@ -64,8 +64,8 @@ export async function POST(request: NextRequest) {
       // Search both the user's natural-language question and a compact,
       // clause-oriented query. Long prompts often make table-of-contents
       // chunks outrank the actual requirements unless clauses are targeted.
-      const sectionCode = latestQuestion.match(/\bCSM\s*I[- ]?(\\d+)\b/i)?.[1];
-      const clauseCodes = [...new Set(latestQuestion.match(/\b\\d+\.\\d+(?:\.\\d+)?\b/g) || [])];
+      const sectionCode = latestQuestion.match(/\bCSM\s*I[- ]?(\d+)\b/i)?.[1];
+      const clauseCodes = [...new Set(latestQuestion.match(/\b\d+\.\d+(?:\.\d+)?\b/g) || [])];
       const searchQueries = [latestQuestion];
       if (/work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
         searchQueries.push(
@@ -90,14 +90,39 @@ export async function POST(request: NextRequest) {
       // CSM I-4 uses numbered clauses 4.x. Prefer those actual clauses over
       // the WSSM table-of-contents chunk (which has no matching clause number).
       if (sectionCode === "4" || /work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion)) {
-        // In this 497-page CSM PDF, printed section CSM I-4 maps to PDF
-        // pages 81-84. Clause numbers alone are ambiguous across chapters
-        // (many unrelated chapters also contain clauses numbered 4.x).
-        const workPermitPages = rankedMatches.filter((item) =>
-          String(item.source_title || "").includes("CSM_5thEdition") &&
-          Number(item.page_start) >= 81 && Number(item.page_start) <= 84
-        );
-        if (workPermitPages.length) rankedMatches = workPermitPages;
+        // CSM I-4 spans PDF pages 81-85. Bypass FTS ranking for this known
+        // section so a table-of-contents hit on page 56 cannot outrank the
+        // actual clauses. RLS still scopes the source and chunks to this user.
+        const { data: csmSources, error: csmSourceError } = await supabase
+          .from("knowledge_sources")
+          .select("id,title")
+          .eq("processing_status", "indexed")
+          .ilike("title", "%CSM_5thEdition%");
+        if (!csmSourceError && csmSources?.length) {
+          const sourceIds = csmSources.map((source) => source.id);
+          const { data: csmChunks, error: csmChunkError } = await supabase
+            .from("knowledge_chunks")
+            .select("id,source_id,page_start,page_end,clause_number,section_title,content")
+            .in("source_id", sourceIds)
+            .gte("page_start", 81)
+            .lte("page_start", 85)
+            .order("page_start", { ascending: true })
+            .order("chunk_index", { ascending: true });
+          if (!csmChunkError && csmChunks?.length) {
+            const sourceTitles = new Map(csmSources.map((source) => [source.id, source.title]));
+            rankedMatches = csmChunks.map((chunk) => ({
+              chunk_id: chunk.id,
+              source_id: chunk.source_id,
+              source_title: sourceTitles.get(chunk.source_id) || "CSM_5thEdition",
+              page_start: chunk.page_start,
+              page_end: chunk.page_end,
+              clause_number: chunk.clause_number,
+              section_title: chunk.section_title,
+              chunk_content: chunk.content,
+              relevance: 1,
+            }));
+          }
+        }
       }
       rankedMatches.sort((a, b) => Number(b.relevance || 0) - Number(a.relevance || 0));
       const matches = rankedMatches.slice(0, 12);
