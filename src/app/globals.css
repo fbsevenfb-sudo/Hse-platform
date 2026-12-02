@@ -183,3 +183,22 @@
 .regulatory-status{font-size:11px;line-height:1.7;color:#9db1a1}
 .regulatory-footnote{font-size:10px;line-height:1.7;color:#77877c;margin:14px 0 0}
 @media(max-width:700px){.regulatory-grid{grid-template-columns:1fr}.regulatory-wide{grid-column:auto}.regulatory-actions{align-items:stretch;flex-direction:column}.regulatory-actions .primary-btn{justify-content:center}}
+
+
+/* Facility and site workspace */
+.facility-panel{margin-top:22px}
+.facility-select-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.facility-select-grid select{min-height:42px}
+.facility-active{display:flex;flex-direction:column;gap:5px;border:1px solid #3b5543;background:#15221a;border-radius:10px;padding:13px 15px;margin:12px 0 18px}
+.facility-active span{font-size:10px;color:#9db1a1}
+.facility-active b{font-size:14px;color:#e8f1e9}
+.facility-active small{font-size:11px;color:#9ba99f}
+.facility-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+.facility-form{display:grid;gap:12px;padding:15px;border:1px solid #2d3b32;border-radius:10px;background:#101813}
+.facility-form h3{font-size:14px;margin:0 0 2px;color:#e1ebe3}
+.facility-form .primary-btn{justify-self:start}
+.facility-danger{display:flex;gap:10px;justify-content:flex-start;margin-top:14px}
+.facility-danger button{background:transparent;border:1px solid #67413e;color:#d9a39d;border-radius:8px;padding:8px 12px;font-size:11px;cursor:pointer}
+.facility-danger button:disabled{opacity:.35;cursor:not-allowed}
+.assistant-facility-context{display:block;color:#a9c7ae!important;margin-top:4px}
+@media(max-width:700px){.facility-select-grid,.facility-forms{grid-template-columns:1fr}.facility-danger{flex-wrap:wrap}}
