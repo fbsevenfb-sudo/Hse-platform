@@ -168,3 +168,5 @@
 .quality-answer div{white-space:pre-wrap;font-size:12px;line-height:1.9;color:#c6d1c9;margin-top:12px}
 @media(max-width:900px){.quality-grid{grid-template-columns:1fr}.quality-page{padding:0 18px}}
 @media(max-width:560px){.quality-page{padding:0 12px}.quality-hero{padding:23px 18px}.quality-panel{padding:16px}.quality-metrics{grid-template-columns:1fr 1fr}.quality-detail-grid{grid-template-columns:1fr}.quality-topbar{gap:10px}.quality-back{font-size:10px}}
+
+/* Quality Lab production styling checkpoint */
