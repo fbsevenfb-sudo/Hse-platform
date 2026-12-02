@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       reference_code: String(body.reference_code || "").trim().slice(0, 100) || null,
       edition: String(body.edition || "").trim().slice(0, 100) || null,
       source_type: "document",
-      jurisdiction: "غير محدد",
+      source_url: sourceUrl,\n      jurisdiction,\n      scope_note: scopeNote,
       verification_status: "needs_verification",
       storage_path: storagePath,
       mime_type: "application/pdf",
