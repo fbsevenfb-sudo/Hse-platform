@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
   try {
     // Try the configured model, then lighter/current free-tier alternatives.
     // A timeout on one model must not prevent trying the next candidate.
-    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.6-flash"])];
+    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
     let upstream: Response | null = null;
     let payload: any = null;
     let transportFailures = 0;
@@ -192,17 +192,16 @@ export async function POST(request: NextRequest) {
             contents,
             generationConfig: { temperature: 0.2, maxOutputTokens: 6000 },
           }),
-          signal: AbortSignal.timeout(18000),
+          signal: AbortSignal.timeout(9000),
         });
         const candidatePayload = await candidateResponse.json().catch(() => ({}));
         upstream = candidateResponse;
         payload = candidatePayload;
 
         if (candidateResponse.ok) break;
-        if (candidateResponse.status === 429 || candidatePayload.error?.status === "RESOURCE_EXHAUSTED") break;
-        if (candidateResponse.status !== 503) break;
+        if (candidateResponse.status !== 503 && candidateResponse.status !== 429 && candidateResponse.status < 500) break;
 
-        console.warn("Gemini model temporarily unavailable; trying fallback", {
+        console.warn("Gemini model temporarily unavailable or quota-limited; trying fallback", {
           model: candidateModel,
           httpStatus: candidateResponse.status,
         });
@@ -223,7 +222,7 @@ export async function POST(request: NextRequest) {
     }
     if (!upstream.ok) {
       if (upstream.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED") {
-        return NextResponse.json({ error: "وصلنا إلى حد الاستخدام المجاني الحالي من Google. انتظر حتى تتجدد الحصة ثم حاول مجدداً؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
+        return NextResponse.json({ error: "تعذر إكمال الطلب: وصلت النماذج المجانية المتاحة إلى حدود الاستخدام أو أنها مشغولة حالياً. انتظر قليلاً ثم أعد المحاولة؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
       }
       const providerMessage = typeof payload.error?.message === "string" ? payload.error.message.slice(0, 500) : "Unknown Gemini API error";
       const providerStatus = typeof payload.error?.status === "string" ? payload.error.status : "UNKNOWN";
