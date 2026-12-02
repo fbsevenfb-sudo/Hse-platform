@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import HSEAssistant from "@/components/hse-assistant";
+import KnowledgeLibrary from "@/components/knowledge-library";
 
 type Task = {
   id: string;
@@ -152,7 +153,7 @@ export default function Home() {
           <a href="#modules">◈　إدارة المخاطر</a>
           <a href="#modules">▤　التقارير والحوادث</a>
           <a href="#modules">⌂　التطوير المهني</a>
-          <a href="#modules">▧　مكتبة المعرفة</a>
+          <a href="#knowledge">▧　مكتبة المعرفة</a>
         </nav>
         <div className="sidebar-user"><span className="avatar">{(user.email ?? "H").slice(0,1).toUpperCase()}</span><div><b>{user.user_metadata.full_name || "مساحة عملي"}</b><small>{user.email}</small></div></div>
       </aside>
@@ -196,6 +197,7 @@ export default function Home() {
           <article><b>03 / الأداء</b><h3>الحوادث والتقارير</h3><p>تسجيل الوقائع والتحقيق والإجراءات.</p></article>
           <article><b>04 / النمو</b><h3>التطوير المهني</h3><p>أهداف تعلم وبناء كفاءات HSE.</p></article>
         </div></section>
+        <KnowledgeLibrary />
         <footer className="app-footer">HSE WORKSTATION <span>التعلم · الوقاية · التحسين المستمر</span></footer>
         {message && <div className="toast" role="status">{message}</div>}
       </section>
