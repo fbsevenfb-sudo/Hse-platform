@@ -66,7 +66,7 @@ function splitUnits(units: ExtractedUnit[], sourceId: string, ownerId: string): 
 
 async function extractPdf(buffer: ArrayBuffer): Promise<ExtractedUnit[]> {
   // PDF.js v5 evaluates DOMMatrix at module load; provide Node-compatible canvas globals first.
-  const globals = globalThis as typeof globalThis & { DOMMatrix?: typeof DOMMatrix; ImageData?: typeof ImageData; Path2D?: typeof Path2D };
+  const globals = globalThis as any;
   globals.DOMMatrix ??= DOMMatrix;
   globals.ImageData ??= ImageData;
   globals.Path2D ??= Path2D;
