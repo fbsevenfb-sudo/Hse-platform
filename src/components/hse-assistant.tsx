@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type AttachedImage = { dataUrl: string; name: string };
+type HSEModule = "general" | "inspection" | "risk_assessment" | "incident" | "corrective_action" | "reporting" | "learning" | "knowledge";
 
 export default function HSEAssistant() {
   const supabase = useMemo(() => createClient(), []);
@@ -15,6 +16,7 @@ export default function HSEAssistant() {
   const [image, setImage] = useState<AttachedImage | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [module, setModule] = useState<HSEModule>("general");
 
   function handleImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -55,7 +57,7 @@ export default function HSEAssistant() {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ messages: next.slice(-12), image }),
+        body: JSON.stringify({ messages: next.slice(-12), image, module }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "تعذر الاتصال بالمساعد.");
@@ -72,7 +74,7 @@ export default function HSEAssistant() {
     <section className="assistant-workspace" aria-label="مساعد HSE">
       <div className="assistant-head">
         <div className="assistant-title"><span className="ai-orb">✳</span><div><span className="eyebrow green">HSE AI COPILOT</span><h2>مساعدك الذكي</h2><small>محادثة مهنية وتحليل صور مبدئي لملاحظات السلامة</small></div></div>
-        <span className="soft-pill">نسخة أولية</span>
+        <label className="soft-pill">سياق المساعدة <select value={module} onChange={(event) => setModule(event.target.value as HSEModule)} disabled={busy}><option value="general">عام</option><option value="inspection">التفتيش</option><option value="risk_assessment">تقييم المخاطر</option><option value="incident">الحوادث والتحقيق</option><option value="corrective_action">الإجراءات التصحيحية</option><option value="reporting">التقارير</option><option value="learning">التعلم والتطوير</option><option value="knowledge">مكتبة المعرفة</option></select></label>
       </div>
       <div className="assistant-messages" aria-live="polite">
         {messages.map((message, index) => (
