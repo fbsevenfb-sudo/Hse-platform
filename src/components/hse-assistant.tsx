@@ -3,7 +3,8 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-type Citation = { title: string; reference_code: string | null; edition: string | null; page_start: number | null; page_end: number | null; section_title: string | null; clause_number: string | null; location_label: string | null; excerpt: string };\ntype ChatMessage = { role: "user" | "assistant"; content: string; citations?: Citation[] };
+type Citation = { title: string; reference_code: string | null; edition: string | null; page_start: number | null; page_end: number | null; section_title: string | null; clause_number: string | null; location_label: string | null; excerpt: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; citations?: Citation[] };
 type AttachedImage = { dataUrl: string; name: string };
 type HSEModule = "general" | "inspection" | "risk_assessment" | "incident" | "corrective_action" | "reporting" | "learning" | "knowledge";
 
