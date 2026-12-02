@@ -170,3 +170,16 @@
 @media(max-width:560px){.quality-page{padding:0 12px}.quality-hero{padding:23px 18px}.quality-panel{padding:16px}.quality-metrics{grid-template-columns:1fr 1fr}.quality-detail-grid{grid-template-columns:1fr}.quality-topbar{gap:10px}.quality-back{font-size:10px}}
 
 /* Quality Lab production styling checkpoint */
+
+
+/* Per-user regulatory workspace settings */
+.regulatory-panel{margin-top:22px}
+.regulatory-intro{color:#9ba99f;font-size:13px;line-height:1.8;margin:12px 0 18px}
+.regulatory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.regulatory-field{display:grid;gap:8px;color:#c4d0c7;font-size:12px;font-weight:700}
+.regulatory-wide{grid-column:1/-1}
+.regulatory-field input:focus,.regulatory-field textarea:focus{border-color:#78ad82!important;box-shadow:0 0 0 2px #78ad8222}
+.regulatory-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px}
+.regulatory-status{font-size:11px;line-height:1.7;color:#9db1a1}
+.regulatory-footnote{font-size:10px;line-height:1.7;color:#77877c;margin:14px 0 0}
+@media(max-width:700px){.regulatory-grid{grid-template-columns:1fr}.regulatory-wide{grid-column:auto}.regulatory-actions{align-items:stretch;flex-direction:column}.regulatory-actions .primary-btn{justify-content:center}}
