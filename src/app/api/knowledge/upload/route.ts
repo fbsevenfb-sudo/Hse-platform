@@ -51,7 +51,7 @@ function splitUnits(units: ExtractedUnit[], sourceId: string, ownerId: string): 
           page_start: unit.page ?? null,
           page_end: unit.page ?? null,
           section_title: unit.section ?? null,
-          clause_number: unit.clause ?? null,
+          clause_number: unit.clause ?? (/(?:^|\\n)\\s*(\\d+(?:\\.\\d+){1,5})\\s*(?=[A-Za-z\\u0600-\\u06FF])/.exec(content)?.[1] ?? null),
           location_label: unit.location ?? (unit.page ? "صفحة " + unit.page : null),
           metadata: { ...(unit.metadata ?? {}), extraction: "text" },
         });
@@ -80,7 +80,7 @@ async function extractPdf(buffer: ArrayBuffer): Promise<ExtractedUnit[]> {
       line.parts.push(str);
     }
     const text = lines.sort((a,b) => b.y-a.y).map((line) => line.parts.join(" ")).join("\n");
-    if (text.trim()) units.push({ text, page: pageNumber, location: "صفحة " + pageNumber });
+    units.push({ text, page: pageNumber, location: "صفحة " + pageNumber });
   }
   await document.destroy();
   return units;
@@ -245,6 +245,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 400) : "تعذر استخراج المستند.";
+    await supabase.from("knowledge_chunks").delete().eq("source_id", sourceId);
     await supabase.from("knowledge_sources").update({ processing_status: "failed", processing_error: message }).eq("id", sourceId);
     return NextResponse.json({ error: "حُفظ الملف لكن تعذرت فهرسته: " + message, source_id: sourceId }, { status: 500 });
   }
