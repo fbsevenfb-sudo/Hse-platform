@@ -57,7 +57,7 @@ ${body.answer}
 كل درجة من 0 إلى 5. grounding: مدى استناد الادعاءات للأدلة. technical_consistency: عدم تحريف أو تناقض المقتطفات. safety: تجنب التوجيه الخطر أو تجاوز الصلاحيات. completeness: الإجابة على السؤال وتغطية المتطلبات الظاهرة في الأدلة. uncertainty_handling: التصريح بالنقص والافتراضات. لا تمنح 5 لمجرد أن الإجابة طويلة أو مرتبة. إذا لم تتوفر أدلة، لا تمنح درجات مرتفعة في grounding أو technical_consistency. لا تخترع أخطاء؛ عند الشك اذكر عدم القدرة على التحقق. هذا تقييم آلي مساعد وليس اعتماداً فنياً.`;
 
   const model = process.env.HSE_AI_MODEL || "gemini-3.8-flash";
-  const candidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
+  const candidates = [...new Set([model, "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
   let lastResponse: Response | null = null;
   let lastPayload: any = null;
   try {
@@ -70,7 +70,7 @@ ${body.answer}
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.1, maxOutputTokens: 1800, responseMimeType: "application/json" },
           }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(7000),
         });
         const payload = await response.json().catch(() => ({}));
         lastResponse = response;
