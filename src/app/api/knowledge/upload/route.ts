@@ -65,7 +65,7 @@ function splitUnits(units: ExtractedUnit[], sourceId: string, ownerId: string): 
 
 async function extractPdf(buffer: ArrayBuffer): Promise<ExtractedUnit[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const document = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, isEvalSupported: false }).promise;
+  const document = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true }).promise;
   const units: ExtractedUnit[] = [];
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
     const page = await document.getPage(pageNumber);
