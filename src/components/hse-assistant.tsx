@@ -3,7 +3,7 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type Citation = { title: string; reference_code: string | null; edition: string | null; page_start: number | null; page_end: number | null; section_title: string | null; clause_number: string | null; location_label: string | null; excerpt: string };\ntype ChatMessage = { role: "user" | "assistant"; content: string; citations?: Citation[] };
 type AttachedImage = { dataUrl: string; name: string };
 type HSEModule = "general" | "inspection" | "risk_assessment" | "incident" | "corrective_action" | "reporting" | "learning" | "knowledge";
 
@@ -61,7 +61,7 @@ export default function HSEAssistant() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "تعذر الاتصال بالمساعد.");
-      setMessages((current) => [...current, { role: "assistant", content: result.message }]);
+      setMessages((current) => [...current, { role: "assistant", content: result.message, citations: Array.isArray(result.citations) ? result.citations : [] }]);
       setImage(null);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "حدث خطأ غير متوقع.");
@@ -81,6 +81,18 @@ export default function HSEAssistant() {
           <article className={"chat-message " + message.role} key={index}>
             <span>{message.role === "assistant" ? "HSE AI" : "أنت"}</span>
             <p>{message.content}</p>
+            {message.role === "assistant" && message.citations && message.citations.length > 0 && (
+              <div className="chat-citations">
+                <b>المراجع التي استندت إليها الإجابة</b>
+                {message.citations.map((citation, citationIndex) => (
+                  <details key={citationIndex}>
+                    <summary>{citation.title}{citation.reference_code ? " · " + citation.reference_code : ""}{citation.edition ? " · " + citation.edition : ""}</summary>
+                    <small>{[citation.page_start ? "صفحة " + citation.page_start + (citation.page_end && citation.page_end !== citation.page_start ? "–" + citation.page_end : "") : null, citation.clause_number ? "البند " + citation.clause_number : null, citation.section_title, citation.location_label].filter(Boolean).join(" · ")}</small>
+                    <blockquote>{citation.excerpt}</blockquote>
+                  </details>
+                ))}
+              </div>
+            )}
           </article>
         ))}
         {busy && <div className="assistant-thinking">المساعد يراجع طلبك...</div>}
