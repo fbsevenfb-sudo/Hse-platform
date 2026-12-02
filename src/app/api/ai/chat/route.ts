@@ -114,17 +114,26 @@ export async function POST(request: NextRequest) {
   }));
 
   try {
-    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
-        contents,
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
-    const payload = await upstream.json();
+    // Retry temporary Gemini capacity failures with a second free-tier model.
+    const modelCandidates = [...new Set([model, "gemini-3.5-flash"])];
+    let upstream: Response | null = null;
+    let payload: any = null;
+    for (const candidateModel of modelCandidates) {
+      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidateModel) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
+          contents,
+          generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      payload = await upstream.json();
+      if (upstream.ok || upstream.status !== 503) break;
+      console.warn("Gemini model temporarily unavailable; trying fallback", { model: candidateModel, httpStatus: upstream.status });
+    }
+    if (!upstream) return NextResponse.json({ error: "تعذر الاتصال بخدمة الذكاء الاصطناعي." }, { status: 502 });
     if (!upstream.ok) {
       if (upstream.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED") {
         return NextResponse.json({ error: "وصلنا إلى حد الاستخدام المجاني الحالي من Google. انتظر حتى تتجدد الحصة ثم حاول مجدداً؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
