@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import type { HSERegulatoryProfile } from "@/lib/ai/regulatory-context";
 
 type Citation = { title: string; reference_code: string | null; edition: string | null; page_start: number | null; page_end: number | null; section_title: string | null; clause_number: string | null; location_label: string | null; excerpt: string };
 type ChatMessage = { role: "user" | "assistant"; content: string; citations?: Citation[] };
@@ -55,10 +56,12 @@ export default function HSEAssistant() {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error("انتهت جلستك. سجّل الدخول مجدداً.");
+      const { data: profileRow } = await supabase.from("profiles").select("hse_regulatory_profile").eq("id", data.session.user.id).maybeSingle();
+      const regulatoryProfile = profileRow?.hse_regulatory_profile as HSERegulatoryProfile | undefined;
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ messages: next.slice(-12), image, module }),
+        body: JSON.stringify({ messages: next.slice(-12), image, module, regulatoryProfile }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "تعذر الاتصال بالمساعد.");
