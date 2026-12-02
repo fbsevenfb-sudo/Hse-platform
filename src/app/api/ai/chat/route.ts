@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
   try {
     // Try the configured model, then lighter/current free-tier alternatives.
     // A timeout on one model must not prevent trying the next candidate.
-    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
+    const modelCandidates = [...new Set([model, "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
     let upstream: Response | null = null;
     let payload: any = null;
     let transportFailures = 0;
@@ -192,7 +192,7 @@ export async function POST(request: NextRequest) {
             contents,
             generationConfig: { temperature: 0.2, maxOutputTokens: 6000 },
           }),
-          signal: AbortSignal.timeout(9000),
+          signal: AbortSignal.timeout(7000),
         });
         const candidatePayload = await candidateResponse.json().catch(() => ({}));
         upstream = candidateResponse;
