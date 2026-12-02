@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   if (authError || !authData.user) return NextResponse.json({ error: "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, { status: 401 });
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.HSE_AI_MODEL || "gemini-3.5-flash-lite";
+  const model = process.env.HSE_AI_MODEL || "gemini-3.8-flash";
   if (!apiKey) {
     return NextResponse.json({ error: "المساعد جاهز برمجياً، لكنه ينتظر مفتاح Gemini المجاني من Google AI Studio. لم يتم ربط أي خدمة مدفوعة." }, { status: 503 });
   }
@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
 
   try {
     // Retry temporary Gemini capacity failures with a second free-tier model.
-    const modelCandidates = [...new Set([model, "gemini-3.5-flash"])];
+    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.5-flash"])];
     let upstream: Response | null = null;
     let payload: any = null;
     for (const candidateModel of modelCandidates) {
@@ -132,6 +132,7 @@ export async function POST(request: NextRequest) {
       payload = await upstream.json();
       if (upstream.ok || upstream.status !== 503) break;
       console.warn("Gemini model temporarily unavailable; trying fallback", { model: candidateModel, httpStatus: upstream.status });
+      if (candidateModel !== modelCandidates[modelCandidates.length - 1]) await new Promise((resolve) => setTimeout(resolve, 900));
     }
     if (!upstream) return NextResponse.json({ error: "تعذر الاتصال بخدمة الذكاء الاصطناعي." }, { status: 502 });
     if (!upstream.ok) {
