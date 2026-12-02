@@ -108,3 +108,10 @@
 .knowledge-status.processing{color:#e9c18a}
 .knowledge-privacy{font-size:10px;line-height:1.7;color:#79867d;margin:16px 0 0}
 @media(max-width:760px){.knowledge-library{padding:17px}.knowledge-heading{align-items:flex-start}.knowledge-fields{grid-template-columns:1fr}.knowledge-upload-title{align-items:flex-start;flex-direction:column}.knowledge-source{flex-wrap:wrap}.knowledge-source-main{min-width:calc(100% - 60px)}.knowledge-status{margin-right:52px}.knowledge-chunk-count{margin-right:auto}}
+
+.chat-citations{margin-top:14px;padding:12px;border:1px solid #344b39;border-radius:9px;background:#111b14;display:grid;gap:9px}
+.chat-citations>b{font-size:11px;color:var(--green)}
+.chat-citations details{border-top:1px solid #2b3a2e;padding-top:8px}
+.chat-citations summary{font-size:11px;color:#d1e2d3;cursor:pointer}
+.chat-citations small{display:block;color:#9fb0a2;font-size:10px;margin-top:7px}
+.chat-citations blockquote{margin:8px 0 0;padding:9px;border-right:2px solid #6da879;background:#17221a;color:#bdc9bf;font-size:11px;line-height:1.7;white-space:pre-wrap}
