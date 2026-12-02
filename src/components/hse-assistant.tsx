@@ -54,9 +54,10 @@ export default function HSEAssistant() {
     setBusy(true);
     try {
       const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) throw new Error("انتهت جلستك. سجّل الدخول مجدداً.");
-      const { data: profileRow } = await supabase.from("profiles").select("hse_regulatory_profile").eq("id", data.session.user.id).maybeSingle();
+      const session = data.session;
+      const token = session?.access_token;
+      if (!session || !token) throw new Error("انتهت جلستك. سجّل الدخول مجدداً.");
+      const { data: profileRow } = await supabase.from("profiles").select("hse_regulatory_profile").eq("id", session.user.id).maybeSingle();
       const regulatoryProfile = profileRow?.hse_regulatory_profile as HSERegulatoryProfile | undefined;
       const response = await fetch("/api/ai/chat", {
         method: "POST",
