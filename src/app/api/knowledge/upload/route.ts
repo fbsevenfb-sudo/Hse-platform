@@ -181,7 +181,8 @@ export async function POST(request: NextRequest) {
   const referenceCode = String(form.get("reference_code") || "").trim().slice(0, 100) || null;
   const edition = String(form.get("edition") || "").trim().slice(0, 100) || null;
   const sourceId = crypto.randomUUID();
-  const storagePath = auth.user.id + "/" + sourceId + "/" + file.name.replace(/[^\p{L}\p{N}._-]/gu, "_");
+  const safeFileName = "document." + extension;
+  const storagePath = auth.user.id + "/" + sourceId + "/" + safeFileName;
 
   const { error: uploadError } = await supabase.storage.from("hse-knowledge").upload(storagePath, buffer, {
     contentType: file.type, upsert: false,
