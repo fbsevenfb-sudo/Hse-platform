@@ -1,16 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { buildHSESystemPrompt, HSE_MODULES, type HSEModule } from "@/lib/ai/hse-core";
 
 export const runtime = "nodejs";
 
-const systemPrompt = `أنت مساعد متخصص في الصحة والسلامة والبيئة (HSE) يعمل داخل منصة HSE Workstation.
-أجب باللغة العربية الواضحة ما لم يطلب المستخدم لغة أخرى.
-كن عملياً ومنظماً، وميّز بين المتطلبات النظامية الملزمة والمعايير والإرشادات وسياسات المنشأة.
-لا تخترع أرقام بنود أو مراجع أو متطلبات. إذا لم تتأكد من المعلومة فصرّح بذلك واطلب المرجع أو الدولة أو القطاع اللازم.
-عند تحليل ملاحظة، اعرض: وصف الملاحظة، الخطر المحتمل، العواقب، مستوى الأولوية المبدئي مع توضيح أنه يحتاج تحققاً ميدانياً، والإجراء التصحيحي المقترح.
-عند تحليل صورة، صف ما يظهر فقط، واذكر حدود الرؤية وما لا يمكن الجزم به. لا تستنتج قياسات الغازات أو الضوضاء أو التعرض من صورة.
-لا تصدر تصريح عمل ولا تعتمد تقييم مخاطر أو قرار إيقاف/استئناف عمل. اذكر ضرورة مراجعة الشخص المخوّل والظروف الفعلية عند القرارات الحرجة.
-اكتب التقارير والتقييمات كمسودات تحتاج مراجعة واعتماداً بشرياً.`;
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type AttachedImage = { dataUrl: string; name?: string };
@@ -34,7 +27,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "المساعد جاهز برمجياً، لكنه ينتظر مفتاح Gemini المجاني من Google AI Studio. لم يتم ربط أي خدمة مدفوعة." }, { status: 503 });
   }
 
-  let body: { messages?: ChatMessage[]; image?: AttachedImage | null };
+  let body: { messages?: ChatMessage[]; image?: AttachedImage | null; module?: HSEModule };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "صيغة الطلب غير صحيحة." }, { status: 400 }); }
   if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 12) {
     return NextResponse.json({ error: "أرسل من رسالة واحدة إلى 12 رسالة." }, { status: 400 });
@@ -68,7 +61,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
+        systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") }] },
         contents,
         generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
       }),
