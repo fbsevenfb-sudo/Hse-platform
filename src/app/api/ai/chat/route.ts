@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   if (authError || !authData.user) return NextResponse.json({ error: "جلسة الدخول غير صالحة. سجّل الدخول مجدداً." }, { status: 401 });
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.HSE_AI_MODEL || "gemini-3.8-flash";
+  const model = process.env.HSE_AI_MODEL || "gemini-3.5-flash-lite";
   if (!apiKey) {
     return NextResponse.json({ error: "المساعد جاهز برمجياً، لكنه ينتظر مفتاح Gemini المجاني من Google AI Studio. لم يتم ربط أي خدمة مدفوعة." }, { status: 503 });
   }
@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
   try {
     // Try the configured model, then lighter/current free-tier alternatives.
     // A timeout on one model must not prevent trying the next candidate.
-    const modelCandidates = [...new Set([model, "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
+    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
     let upstream: Response | null = null;
     let payload: any = null;
     let transportFailures = 0;
