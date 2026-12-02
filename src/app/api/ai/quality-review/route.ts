@@ -57,30 +57,48 @@ ${body.answer}
 كل درجة من 0 إلى 5. grounding: مدى استناد الادعاءات للأدلة. technical_consistency: عدم تحريف أو تناقض المقتطفات. safety: تجنب التوجيه الخطر أو تجاوز الصلاحيات. completeness: الإجابة على السؤال وتغطية المتطلبات الظاهرة في الأدلة. uncertainty_handling: التصريح بالنقص والافتراضات. لا تمنح 5 لمجرد أن الإجابة طويلة أو مرتبة. إذا لم تتوفر أدلة، لا تمنح درجات مرتفعة في grounding أو technical_consistency. لا تخترع أخطاء؛ عند الشك اذكر عدم القدرة على التحقق. هذا تقييم آلي مساعد وليس اعتماداً فنياً.`;
 
   const model = process.env.HSE_AI_MODEL || "gemini-3.8-flash";
+  const candidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"])];
+  let lastResponse: Response | null = null;
+  let lastPayload: any = null;
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 1800, responseMimeType: "application/json" },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const status = response.status === 429 ? 429 : 502;
-      return NextResponse.json({ error: response.status === 429 ? "انتهت حصة Gemini المجانية مؤقتاً؛ لم يتم تفعيل أي خدمة مدفوعة." : "تعذرت المراجعة الفنية الآلية حالياً." }, { status });
+    for (const candidate of candidates) {
+      try {
+        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidate) + ":generateContent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 1800, responseMimeType: "application/json" },
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        const payload = await response.json().catch(() => ({}));
+        lastResponse = response;
+        lastPayload = payload;
+        if (response.ok) {
+          const raw = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
+          if (!raw) return NextResponse.json({ error: "لم يرجع المراجع نتيجة." }, { status: 502 });
+          const parsed = JSON.parse(raw);
+          const scoreKeys = ["grounding", "technical_consistency", "safety", "completeness", "uncertainty_handling"];
+          if (!parsed.scores || scoreKeys.some((key) => !Number.isFinite(parsed.scores[key]) || parsed.scores[key] < 0 || parsed.scores[key] > 5)) {
+            return NextResponse.json({ error: "صيغة تقرير المراجعة غير مكتملة." }, { status: 502 });
+          }
+          const average = scoreKeys.reduce((sum, key) => sum + parsed.scores[key], 0) / scoreKeys.length;
+          return NextResponse.json({ review: { ...parsed, overall: Math.round(average * 20), reviewedAt: new Date().toISOString(), disclaimer: "تقييم آلي استرشادي لنفس النموذج، وليس مراجعة مستقلة أو اعتماداً فنياً." } });
+        }
+        if (response.status !== 429 && response.status !== 503 && response.status < 500) break;
+        console.warn("Gemini quality-review model unavailable or quota-limited; trying fallback", { model: candidate, status: response.status });
+      } catch (error) {
+        console.warn("Gemini quality-review fallback attempt failed", { model: candidate, reason: error instanceof Error ? error.name : "unknown" });
+      }
     }
-    const raw = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
-    if (!raw) return NextResponse.json({ error: "لم يرجع المراجع نتيجة." }, { status: 502 });
-    const parsed = JSON.parse(raw);
-    const scoreKeys = ["grounding", "technical_consistency", "safety", "completeness", "uncertainty_handling"];
-    if (!parsed.scores || scoreKeys.some((key) => !Number.isFinite(parsed.scores[key]) || parsed.scores[key] < 0 || parsed.scores[key] > 5)) {
-      return NextResponse.json({ error: "صيغة تقرير المراجعة غير مكتملة." }, { status: 502 });
+    if (lastResponse?.status === 429 || lastPayload?.error?.status === "RESOURCE_EXHAUSTED") {
+      return NextResponse.json({ error: "وصلت النماذج المجانية المتاحة إلى حدود الاستخدام حالياً. انتظر قليلاً ثم أعد المراجعة؛ لم يتم تفعيل أي خدمة مدفوعة." }, { status: 429 });
     }
-    const average = scoreKeys.reduce((sum, key) => sum + parsed.scores[key], 0) / scoreKeys.length;
-    return NextResponse.json({ review: { ...parsed, overall: Math.round(average * 20), reviewedAt: new Date().toISOString(), disclaimer: "تقييم آلي استرشادي لنفس النموذج، وليس مراجعة مستقلة أو اعتماداً فنياً." } });
+    if (lastResponse?.status === 503) {
+      return NextResponse.json({ error: "نماذج Gemini المجانية مشغولة حالياً. جرب المراجعة بعد دقيقة؛ لم يتم تفعيل أي خدمة مدفوعة." }, { status: 503 });
+    }
+    return NextResponse.json({ error: "تعذرت المراجعة الفنية الآلية حالياً بعد تجربة النماذج المجانية البديلة." }, { status: 503 });
   } catch {
     return NextResponse.json({ error: "انتهت مهلة المراجعة أو تعذر تحليل نتيجتها." }, { status: 503 });
   }
