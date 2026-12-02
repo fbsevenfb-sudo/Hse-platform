@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
@@ -64,6 +65,11 @@ function splitUnits(units: ExtractedUnit[], sourceId: string, ownerId: string): 
 }
 
 async function extractPdf(buffer: ArrayBuffer): Promise<ExtractedUnit[]> {
+  // PDF.js v5 evaluates DOMMatrix at module load; provide Node-compatible canvas globals first.
+  const globals = globalThis as typeof globalThis & { DOMMatrix?: typeof DOMMatrix; ImageData?: typeof ImageData; Path2D?: typeof Path2D };
+  globals.DOMMatrix ??= DOMMatrix;
+  globals.ImageData ??= ImageData;
+  globals.Path2D ??= Path2D;
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const document = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true }).promise;
   const units: ExtractedUnit[] = [];
