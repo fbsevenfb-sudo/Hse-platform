@@ -154,6 +154,7 @@ export default function Home() {
           <a href="#modules">▤　التقارير والحوادث</a>
           <a href="#modules">⌂　التطوير المهني</a>
           <a href="#knowledge">▧　مكتبة المعرفة</a>
+          <a href="/quality-lab">◉　مختبر جودة HSE AI</a>
         </nav>
         <div className="sidebar-user"><span className="avatar">{(user.email ?? "H").slice(0,1).toUpperCase()}</span><div><b>{user.user_metadata.full_name || "مساحة عملي"}</b><small>{user.email}</small></div></div>
       </aside>
@@ -196,6 +197,7 @@ export default function Home() {
           <article><b>02 / المخاطر</b><h3>تقييم المخاطر</h3><p>تحديد الأخطار وتخطيط وسائل التحكم.</p></article>
           <article><b>03 / الأداء</b><h3>الحوادث والتقارير</h3><p>تسجيل الوقائع والتحقيق والإجراءات.</p></article>
           <article><b>04 / النمو</b><h3>التطوير المهني</h3><p>أهداف تعلم وبناء كفاءات HSE.</p></article>
+          <article><b>05 / جودة الذكاء الاصطناعي</b><h3>مختبر جودة HSE AI</h3><p>اختبر الإجابات، راقب التغطية، وراجع القيم الرقمية.</p><a href="/quality-lab">فتح المختبر ←</a></article>
         </div></section>
         <KnowledgeLibrary />
         <footer className="app-footer">HSE WORKSTATION <span>التعلم · الوقاية · التحسين المستمر</span></footer>
