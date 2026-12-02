@@ -51,7 +51,7 @@ function splitUnits(units: ExtractedUnit[], sourceId: string, ownerId: string): 
           page_start: unit.page ?? null,
           page_end: unit.page ?? null,
           section_title: unit.section ?? null,
-          clause_number: unit.clause ?? (/(?:^|\\n)\\s*(\\d+(?:\\.\\d+){1,5})\\s*(?=[A-Za-z\\u0600-\\u06FF])/.exec(content)?.[1] ?? null),
+          clause_number: unit.clause ?? (/(?:^|\n)\s*(\d+(?:\.\d+){1,5})\s*(?=[A-Za-z\u0600-\u06FF])/m.exec(content)?.[1] ?? null),
           location_label: unit.location ?? (unit.page ? "صفحة " + unit.page : null),
           metadata: { ...(unit.metadata ?? {}), extraction: "text" },
         });
