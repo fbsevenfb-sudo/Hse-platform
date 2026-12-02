@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { buildHSESystemPrompt, HSE_MODULES, type HSEModule } from "@/lib/ai/hse-core";
 import { evaluateHSEAnswerQuality } from "@/lib/ai/quality-evaluation";
+import { buildRegulatoryContext, type HSERegulatoryProfile } from "@/lib/ai/regulatory-context";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "المساعد جاهز برمجياً، لكنه ينتظر مفتاح Gemini المجاني من Google AI Studio. لم يتم ربط أي خدمة مدفوعة." }, { status: 503 });
   }
 
-  let body: { messages?: ChatMessage[]; image?: AttachedImage | null; module?: HSEModule };
+  let body: { messages?: ChatMessage[]; image?: AttachedImage | null; module?: HSEModule; regulatoryProfile?: HSERegulatoryProfile };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "صيغة الطلب غير صحيحة." }, { status: 400 }); }
   if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 12) {
     return NextResponse.json({ error: "أرسل من رسالة واحدة إلى 12 رسالة." }, { status: 400 });
@@ -166,6 +167,8 @@ export async function POST(request: NextRequest) {
         ? "مكتبة المعرفة لا تحتوي حالياً على مراجع مفهرسة. لا تدّعِ البحث داخل ملفات. وضّح أن الإجابة التالية معرفة عامة وليست مستندة إلى مرجع مرفوع."
         : "تعذر التحقق من حالة مكتبة المعرفة في هذا الطلب. لا تدّعِ أنك بحثت في الملفات ولا تنشئ استشهادات. وضّح أن التحقق من المراجع لم يكتمل.";
 
+  const regulatoryContext = buildRegulatoryContext(body.regulatoryProfile);
+
   const contents = messages.map((message, index) => ({
     role: message.role === "assistant" ? "model" : "user",
     parts: [
@@ -188,7 +191,7 @@ export async function POST(request: NextRequest) {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction }] },
+            systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\n\n" + regulatoryContext + "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction }] },
             contents,
             generationConfig: { temperature: 0.2, maxOutputTokens: 6000 },
           }),
@@ -232,7 +235,7 @@ export async function POST(request: NextRequest) {
               {
                 role: "system",
                 content: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") +
-                  "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction,
+                  "\n\n" + regulatoryContext + "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction,
               },
               ...messages.map((message) => ({
                 role: message.role === "assistant" ? "assistant" : "user",
