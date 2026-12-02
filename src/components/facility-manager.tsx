@@ -39,6 +39,7 @@ export default function FacilityManager({
   const [department, setDepartment] = useState("");
   const [locationDescription, setLocationDescription] = useState("");
   const [facilityForm, setFacilityForm] = useState<ProfileForm>(emptyForm);
+  const [newFacilityForm, setNewFacilityForm] = useState<ProfileForm>(emptyForm);
   const [siteForm, setSiteForm] = useState<ProfileForm>({ ...emptyForm, country: "", standards: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -135,6 +136,9 @@ export default function FacilityManager({
   function updateFacilityForm(key: keyof ProfileForm, value: string) {
     setFacilityForm((current) => ({ ...current, [key]: value }));
   }
+  function updateNewFacilityForm(key: keyof ProfileForm, value: string) {
+    setNewFacilityForm((current) => ({ ...current, [key]: value }));
+  }
   function updateSiteForm(key: keyof ProfileForm, value: string) {
     setSiteForm((current) => ({ ...current, [key]: value }));
   }
@@ -146,10 +150,10 @@ export default function FacilityManager({
     if (!facilityName.trim()) return;
     setSaving(true); setNotice("");
     const { data, error } = await supabase.from("hse_facilities").insert({
-      owner_id: userId, name: facilityName.trim(), country: facilityForm.country.trim() || "المملكة العربية السعودية",
-      sector: facilityForm.sector.trim(), regulator: facilityForm.regulator.trim(),
-      company_requirements: facilityForm.companyRequirements.trim(), risk_matrix: facilityForm.riskMatrix.trim(),
-      standards: parseStandards(facilityForm.standards),
+      owner_id: userId, name: facilityName.trim(), country: newFacilityForm.country.trim() || "المملكة العربية السعودية",
+      sector: newFacilityForm.sector.trim(), regulator: newFacilityForm.regulator.trim(),
+      company_requirements: newFacilityForm.companyRequirements.trim(), risk_matrix: newFacilityForm.riskMatrix.trim(),
+      standards: parseStandards(newFacilityForm.standards),
     }).select("id,name,country,sector,regulator,company_requirements,risk_matrix,standards").single();
     if (error) setNotice("تعذر إنشاء المنشأة: " + error.message);
     else {
