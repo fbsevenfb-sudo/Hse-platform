@@ -64,10 +64,10 @@ export async function POST(request: NextRequest) {
       // Search both the user's natural-language question and a compact,
       // clause-oriented query. Long prompts often make table-of-contents
       // chunks outrank the actual requirements unless clauses are targeted.
-      const sectionCode = latestQuestion.match(/\\bCSM\\s*I[- ]?(\\d+)\\b/i)?.[1];
-      const clauseCodes = [...new Set(latestQuestion.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/g) || [])];
+      const sectionCode = latestQuestion.match(/\bCSM\s*I[- ]?(\\d+)\b/i)?.[1];
+      const clauseCodes = [...new Set(latestQuestion.match(/\b\\d+\.\\d+(?:\.\\d+)?\b/g) || [])];
       const searchQueries = [latestQuestion];
-      if (/work\\s*permit|تصريح(?:ات)?\\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
+      if (/work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
         searchQueries.push(
           "Work Permit System 4.3.1 4.3.2 4.4.1 4.4.2 4.4.3 4.5.1 4.6.1 4.6.2 4.6.3 4.6.4 4.6.5 4.6.6 4.7.1 4.7.2 4.7.3 4.7.4 4.7.5 4.8.1 4.8.2 4.8.3 4.9.1 4.9.2 4.9.3"
         );
@@ -89,11 +89,15 @@ export async function POST(request: NextRequest) {
       let rankedMatches = [...merged.values()];
       // CSM I-4 uses numbered clauses 4.x. Prefer those actual clauses over
       // the WSSM table-of-contents chunk (which has no matching clause number).
-      if (sectionCode === "4" || /work\\s*permit|تصريح(?:ات)?\\s*العمل/i.test(latestQuestion)) {
-        const clauseMatches = rankedMatches.filter((item) =>
-          typeof item.clause_number === "string" && /^4\\./.test(item.clause_number)
+      if (sectionCode === "4" || /work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion)) {
+        // In this 497-page CSM PDF, printed section CSM I-4 maps to PDF
+        // pages 81-84. Clause numbers alone are ambiguous across chapters
+        // (many unrelated chapters also contain clauses numbered 4.x).
+        const workPermitPages = rankedMatches.filter((item) =>
+          String(item.source_title || "").includes("CSM_5thEdition") &&
+          Number(item.page_start) >= 81 && Number(item.page_start) <= 84
         );
-        if (clauseMatches.length) rankedMatches = clauseMatches;
+        if (workPermitPages.length) rankedMatches = workPermitPages;
       }
       rankedMatches.sort((a, b) => Number(b.relevance || 0) - Number(a.relevance || 0));
       const matches = rankedMatches.slice(0, 12);
@@ -118,8 +122,8 @@ export async function POST(request: NextRequest) {
           (item.page_start ? " | رقم صفحة PDF: " + item.page_start : "") +
           (item.clause_number ? " | البند: " + item.clause_number : "") +
           (item.section_title ? " | القسم: " + item.section_title : "") +
-          "\\nالمقتطف:\\n" + item.excerpt
-        ).join("\\n\\n");
+          "\nالمقتطف:\n" + item.excerpt
+        ).join("\n\n");
       }
     } else if (!sourceListError) {
       knowledgeState = "empty";
@@ -158,7 +162,7 @@ export async function POST(request: NextRequest) {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
+            systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction }] },
             contents,
             generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
           }),
