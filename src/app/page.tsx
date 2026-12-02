@@ -157,7 +157,8 @@ export default function Home() {
         <p className="side-caption">مساحة العمل الشخصية</p>
         <nav className="app-nav">
           <a className="selected" href="#overview">▦　نظرة عامة</a>
-          <a href="#facilities">⌂　المنشآت ومواقع العمل</a>\n          <a href="#regulatory-settings">⚙　إعدادات الدولة والمنشأة</a>
+          <a href="#facilities">⌂　المنشآت ومواقع العمل</a>
+          <a href="#regulatory-settings">⚙　إعدادات الدولة والمنشأة</a>
           <a href="#tasks">☷　مهامي اليومية</a>
           <a href="#modules">⌕　التفتيش الميداني</a>
           <a href="#modules">◈　إدارة المخاطر</a>
@@ -175,7 +176,8 @@ export default function Home() {
           <p>نظّم مهامك، تابع ملاحظاتك، وطوّر خبرتك في الصحة والسلامة والبيئة من مكان واحد.</p></div>
           <div className="welcome-symbol" aria-hidden="true">✓</div>
         </section>
-        <FacilityManager userId={user.id} onContextChange={handleFacilityContext} />\n        <RegulatorySettings userId={user.id} />
+        <FacilityManager userId={user.id} onContextChange={handleFacilityContext} />
+        <RegulatorySettings userId={user.id} />
         <section className="stats-grid">
           <article><span>إجمالي المهام</span><strong>{tasks.length}</strong><small>المهام المسجلة</small></article>
           <article><span>مهام مفتوحة</span><strong>{openCount}</strong><small>تحتاج إلى متابعة</small></article>
