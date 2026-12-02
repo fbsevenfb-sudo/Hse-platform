@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       const sectionCode = latestQuestion.match(/\bCSM\s*I[- ]?(\d+)\b/i)?.[1];
       const clauseCodes = [...new Set(latestQuestion.match(/\b\d+\.\d+(?:\.\d+)?\b/g) || [])];
       const searchQueries = [latestQuestion];
-      if (/work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
+      if (/work\s*permit|(?:تصريح(?:ات)?|تصاريح)\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
         searchQueries.push(
           "Work Permit System 4.3.1 4.3.2 4.4.1 4.4.2 4.4.3 4.5.1 4.6.1 4.6.2 4.6.3 4.6.4 4.6.5 4.6.6 4.7.1 4.7.2 4.7.3 4.7.4 4.7.5 4.8.1 4.8.2 4.8.3 4.9.1 4.9.2 4.9.3"
         );
@@ -89,8 +89,8 @@ export async function POST(request: NextRequest) {
       let rankedMatches = [...merged.values()];
       // CSM I-4 uses numbered clauses 4.x. Prefer those actual clauses over
       // the WSSM table-of-contents chunk (which has no matching clause number).
-      if (sectionCode === "4" || /work\s*permit|تصريح(?:ات)?\s*العمل/i.test(latestQuestion)) {
-        // CSM I-4 spans PDF pages 81-85. Bypass FTS ranking for this known
+      if (sectionCode === "4" || /work\s*permit|(?:تصريح(?:ات)?|تصاريح)\s*العمل/i.test(latestQuestion)) {
+        // CSM I-4 spans PDF pages 81-86, including the final 4.9 clauses. Bypass FTS ranking for this known
         // section so a table-of-contents hit on page 56 cannot outrank the
         // actual clauses. RLS still scopes the source and chunks to this user.
         const { data: csmSources, error: csmSourceError } = await supabase
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
             .select("id,source_id,page_start,page_end,clause_number,section_title,content")
             .in("source_id", sourceIds)
             .gte("page_start", 81)
-            .lte("page_start", 85)
+            .lte("page_start", 86)
             .order("page_start", { ascending: true })
             .order("chunk_index", { ascending: true });
           if (!csmChunkError && csmChunks?.length) {
