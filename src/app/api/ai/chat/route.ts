@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { buildHSESystemPrompt, HSE_MODULES, type HSEModule } from "@/lib/ai/hse-core";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -114,36 +115,68 @@ export async function POST(request: NextRequest) {
   }));
 
   try {
-    // Retry temporary Gemini capacity failures with a second free-tier model.
-    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.5-flash"])];
+    // Try the configured model, then lighter/current free-tier alternatives.
+    // A timeout on one model must not prevent trying the next candidate.
+    const modelCandidates = [...new Set([model, "gemini-3.5-flash-lite", "gemini-3.6-flash"])];
     let upstream: Response | null = null;
     let payload: any = null;
+    let transportFailures = 0;
+
     for (const candidateModel of modelCandidates) {
-      upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidateModel) + ":generateContent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
-          contents,
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-      payload = await upstream.json();
-      if (upstream.ok || upstream.status !== 503) break;
-      console.warn("Gemini model temporarily unavailable; trying fallback", { model: candidateModel, httpStatus: upstream.status });
-      if (candidateModel !== modelCandidates[modelCandidates.length - 1]) await new Promise((resolve) => setTimeout(resolve, 900));
+      try {
+        const candidateResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidateModel) + ":generateContent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
+            contents,
+            generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
+          }),
+          signal: AbortSignal.timeout(18000),
+        });
+        const candidatePayload = await candidateResponse.json().catch(() => ({}));
+        upstream = candidateResponse;
+        payload = candidatePayload;
+
+        if (candidateResponse.ok) break;
+        if (candidateResponse.status === 429 || candidatePayload.error?.status === "RESOURCE_EXHAUSTED") break;
+        if (candidateResponse.status !== 503) break;
+
+        console.warn("Gemini model temporarily unavailable; trying fallback", {
+          model: candidateModel,
+          httpStatus: candidateResponse.status,
+        });
+      } catch (error) {
+        transportFailures += 1;
+        console.warn("Gemini model request failed before a response; trying fallback", {
+          model: candidateModel,
+          reason: error instanceof Error ? error.name + ": " + error.message : String(error),
+        });
+      }
     }
-    if (!upstream) return NextResponse.json({ error: "تعذر الاتصال بخدمة الذكاء الاصطناعي." }, { status: 502 });
+
+    if (!upstream) {
+      console.error("All Gemini model attempts failed before receiving an HTTP response", { transportFailures });
+      return NextResponse.json({
+        error: "تعذر الاتصال بنماذج الذكاء الاصطناعي المجانية حالياً بعد تجربة البدائل. لم يتم تفعيل أي خدمة مدفوعة؛ حاول مجدداً بعد قليل.",
+      }, { status: 503 });
+    }
     if (!upstream.ok) {
       if (upstream.status === 429 || payload.error?.status === "RESOURCE_EXHAUSTED") {
         return NextResponse.json({ error: "وصلنا إلى حد الاستخدام المجاني الحالي من Google. انتظر حتى تتجدد الحصة ثم حاول مجدداً؛ لن نحولك تلقائياً إلى خطة مدفوعة." }, { status: 429 });
       }
       const providerMessage = typeof payload.error?.message === "string" ? payload.error.message.slice(0, 500) : "Unknown Gemini API error";
       const providerStatus = typeof payload.error?.status === "string" ? payload.error.status : "UNKNOWN";
-      console.error("Gemini API request failed", { httpStatus: upstream.status, providerStatus, providerMessage });
+      console.error("Gemini API request failed after model fallbacks", { httpStatus: upstream.status, providerStatus, providerMessage });
+      if (upstream.status === 503) {
+        return NextResponse.json({
+          error: "نماذج Gemini المجانية مشغولة حالياً، ولم تتوفر استجابة من البدائل. انتظر دقيقة ثم أعد المحاولة.",
+          providerStatus,
+          httpStatus: upstream.status,
+        }, { status: 503 });
+      }
       return NextResponse.json({
-        error: "رفضت خدمة Gemini الطلب.",
+        error: "تعذر على خدمة Gemini معالجة الطلب.",
         details: providerMessage,
         providerStatus,
         httpStatus: upstream.status,
@@ -152,7 +185,8 @@ export async function POST(request: NextRequest) {
     const answer = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
     if (typeof answer !== "string" || !answer) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
     return NextResponse.json({ message: answer, citations, knowledge: { status: knowledgeState, matched_chunks: citations.length } });
-  } catch {
-    return NextResponse.json({ error: "تعذر الوصول إلى خدمة الذكاء الاصطناعي حالياً. حاول مرة أخرى." }, { status: 502 });
+  } catch (error) {
+    console.error("Unexpected HSE AI route failure", error instanceof Error ? { name: error.name, message: error.message } : String(error));
+    return NextResponse.json({ error: "حدث خطأ مؤقت أثناء معالجة الطلب. حاول مرة أخرى بعد قليل." }, { status: 502 });
   }
 }
