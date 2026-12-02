@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { buildHSESystemPrompt, HSE_MODULES, type HSEModule } from "@/lib/ai/hse-core";
+import { evaluateHSEAnswerQuality } from "@/lib/ai/quality-evaluation";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -243,7 +244,8 @@ export async function POST(request: NextRequest) {
     }
     const answer = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
     if (typeof answer !== "string" || !answer) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
-    return NextResponse.json({ message: answer, citations, knowledge: { status: knowledgeState, matched_chunks: citations.length } });
+    const quality = evaluateHSEAnswerQuality(answer, citations, knowledgeState);
+    return NextResponse.json({ message: answer, citations, knowledge: { status: knowledgeState, matched_chunks: citations.length }, quality });
   } catch (error) {
     console.error("Unexpected HSE AI route failure", error instanceof Error ? { name: error.name, message: error.message } : String(error));
     return NextResponse.json({ error: "حدث خطأ مؤقت أثناء معالجة الطلب. حاول مرة أخرى بعد قليل." }, { status: 502 });
