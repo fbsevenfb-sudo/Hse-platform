@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
   const title = String(form.get("title") || file.name).trim().slice(0, 250);
   const publisher = String(form.get("publisher") || "").trim().slice(0, 180) || null;
   const referenceCode = String(form.get("reference_code") || "").trim().slice(0, 100) || null;
-  const edition = String(form.get("edition") || "").trim().slice(0, 100) || null;
+  const edition = String(form.get("edition") || "").trim().slice(0, 100) || null;\n  const sourceUrl = String(form.get("source_url") || "").trim().slice(0, 1000) || null;\n  const jurisdiction = String(form.get("jurisdiction") || "غير محدد").trim().slice(0, 180) || "غير محدد";\n  const scopeNote = String(form.get("scope_note") || "").trim().slice(0, 2000) || null;\n  if (sourceUrl && !/^https:\/\//i.test(sourceUrl)) return NextResponse.json({ error: "رابط المصدر يجب أن يبدأ بـ https://" }, { status: 400 });
   const sourceId = crypto.randomUUID();
   const safeFileName = "document." + extension;
   const storagePath = auth.user.id + "/" + sourceId + "/" + safeFileName;
@@ -198,7 +198,7 @@ export async function POST(request: NextRequest) {
   const { error: sourceError } = await supabase.from("knowledge_sources").insert({
     id: sourceId, owner_id: auth.user.id, organization_id: null, title, publisher,
     reference_code: referenceCode, edition, source_type: "document",
-    jurisdiction: "غير محدد", verification_status: "needs_verification",
+    source_url: sourceUrl, jurisdiction, scope_note: scopeNote, verification_status: "needs_verification",
     storage_path: storagePath, mime_type: file.type, file_size_bytes: file.size,
     processing_status: "processing",
   });
