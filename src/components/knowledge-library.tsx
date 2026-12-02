@@ -75,7 +75,7 @@ export default function KnowledgeLibrary() {
 
     setNotice("تم رفع الملف بأمان. جارٍ قراءة صفحات PDF على دفعات...");
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.mjs", import.meta.url).toString();
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.4.394/pdf.worker.min.mjs";
     const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true }).promise;
     const totalPages = pdf.numPages;
     const batchSize = 12;
