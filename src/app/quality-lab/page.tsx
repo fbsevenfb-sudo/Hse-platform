@@ -11,7 +11,9 @@ type Quality = {
   criticalValuesMissing: string[]; evidenceStatus: string; warnings: string[];
   limitations: string;
 };
-type Run = { id: string; question: string; date: string; quality: Quality; answer: string; };
+type Citation = { title: string; page_start: number | null; clause_number: string | null; excerpt: string };
+type SemanticReview = { scores: { grounding: number; technical_consistency: number; safety: number; completeness: number; uncertainty_handling: number }; verdict: string; strengths: string[]; issues: { severity: string; claim: string; reason: string; evidence: string }[]; unsupportedClaims: string[]; reviewNote: string; overall: number; reviewedAt: string; disclaimer: string };
+type Run = { id: string; question: string; date: string; quality: Quality; answer: string; citations: Citation[]; semanticReview?: SemanticReview };
 const tests = [
   { title: "تصاريح العمل – CSM I-4", module: "knowledge", question: "اشرح نظام تصاريح العمل في دليل أرامكو CSM I-4، مع تغطية البنود 4.3 إلى 4.9 وجميع البنود الفرعية المتاحة، واذكر أرقام البنود وصفحات PDF والحدود الرقمية كما وردت." },
   { title: "الأماكن المحصورة", module: "risk_assessment", question: "ما متطلبات السلامة الأساسية لدخول الأماكن المحصورة؟ ميّز بين ما تدعمه المراجع الموجودة وما يحتاج إلى إجراء المنشأة أو تحقق إضافي." },
@@ -27,7 +29,7 @@ export default function QualityLabPage() {
   const [module, setModule] = useState(tests[0].module);
   const [runs, setRuns] = useState<Run[]>([]);
   const [active, setActive] = useState<Run | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);\n  const [reviewBusy, setReviewBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -55,12 +57,32 @@ export default function QualityLabPage() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "تعذر تشغيل الاختبار.");
-      const run: Run = { id: crypto.randomUUID(), question: question.trim(), date: new Date().toISOString(), quality: payload.quality, answer: payload.message };
+      const run: Run = { id: crypto.randomUUID(), question: question.trim(), date: new Date().toISOString(), quality: payload.quality, answer: payload.message, citations: payload.citations || [] };
       const next = [run, ...runs].slice(0, 30);
       save(next); setActive(run); setNotice("اكتمل الاختبار وحُفظت نتيجته في هذا المتصفح.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "حدث خطأ غير متوقع.");
     } finally { setBusy(false); }
+  }
+
+  async function reviewActiveAnswer() {
+    if (!active || !token || reviewBusy) return;
+    setReviewBusy(true); setNotice("جارٍ فحص المعنى الفني ومطابقة الادعاءات بالأدلة...");
+    try {
+      const response = await fetch("/api/ai/quality-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ question: active.question, answer: active.answer, citations: active.citations }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "تعذرت المراجعة الفنية.");
+      const updated = { ...active, semanticReview: payload.review };
+      setActive(updated);
+      save(runs.map(item => item.id === updated.id ? updated : item));
+      setNotice("اكتملت المراجعة الفنية الاسترشادية وحُفظت مع نتيجة الاختبار.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "تعذرت المراجعة الفنية.");
+    } finally { setReviewBusy(false); }
   }
 
   function exportHistory() {
@@ -121,6 +143,29 @@ export default function QualityLabPage() {
         <div><h3>قيم رقمية في الأدلة</h3><p>{active.quality.criticalValuesFound.join("، ") || "لم تُكتشف قيم قابلة للفحص."}</p><h3>قيم لم تُكتشف في الإجابة</h3><p className="quality-danger">{active.quality.criticalValuesMissing.join("، ") || "لا توجد قيم ناقصة بحسب الفحص الشكلي."}</p></div>
       </div>
       <div className="quality-pages"><b>صفحات PDF المسترجعة:</b> {active.quality.citedPages.join("، ") || "غير متاحة"}</div>
+      <div className="quality-panel">
+        <div className="panel-heading"><div><span className="eyebrow">SEMANTIC & SAFETY REVIEW</span><h2>المراجعة الفنية للمعنى</h2></div>
+          {active.semanticReview && <strong>{active.semanticReview.overall}/100</strong>}
+        </div>
+        <p>تفحص مدى استناد الادعاءات إلى الأدلة، الاتساق الفني، السلامة، الاكتمال، والتعامل مع المعلومات غير المؤكدة. هذه المراجعة تستخدم Gemini مرة إضافية عند طلبها.</p>
+        {!active.semanticReview && <button className="primary-btn" onClick={reviewActiveAnswer} disabled={reviewBusy || !token}>{reviewBusy ? "جارٍ فحص الإجابة..." : "تشغيل المراجعة الفنية"}</button>}
+        {active.semanticReview && <>
+          <p><b>الحكم:</b> {active.semanticReview.verdict}</p>
+          <div className="quality-metrics">
+            <article><small>الاستناد للأدلة</small><strong>{active.semanticReview.scores.grounding}/5</strong></article>
+            <article><small>الاتساق الفني</small><strong>{active.semanticReview.scores.technical_consistency}/5</strong></article>
+            <article><small>السلامة</small><strong>{active.semanticReview.scores.safety}/5</strong></article>
+            <article><small>الاكتمال</small><strong>{active.semanticReview.scores.completeness}/5</strong></article>
+            <article><small>إدارة عدم اليقين</small><strong>{active.semanticReview.scores.uncertainty_handling}/5</strong></article>
+          </div>
+          <h3>نقاط القوة</h3><ul>{active.semanticReview.strengths.map((item,i)=><li key={i}>{item}</li>)}</ul>
+          <h3>الملاحظات والمخاطر</h3>{active.semanticReview.issues.length ? active.semanticReview.issues.map((item,i)=><div className="quality-warning" key={i}><b>{item.severity}:</b> {item.claim}<p>{item.reason}</p><small>الدليل: {item.evidence}</small></div>) : <p>لم يرصد المراجع ملاحظات محددة.</p>}
+          {active.semanticReview.unsupportedClaims.length>0 && <><h3>ادعاءات تحتاج سنداً</h3><ul>{active.semanticReview.unsupportedClaims.map((item,i)=><li key={i}>{item}</li>)}</ul></>}
+          <p className="quality-limit">{active.semanticReview.reviewNote}</p>
+          <p className="quality-limit">{active.semanticReview.disclaimer}</p>
+          <button className="quality-preset" onClick={reviewActiveAnswer} disabled={reviewBusy}>{reviewBusy ? "جارٍ الفحص..." : "إعادة المراجعة"}</button>
+        </>}
+      </div>
       {active.quality.warnings.map((warning, i) => <p className="quality-warning" key={i}>⚠ {warning}</p>)}
       <p className="quality-limit">{active.quality.limitations}</p>
       <details className="quality-answer"><summary>عرض إجابة HSE AI كاملة</summary><div>{active.answer}</div></details>
