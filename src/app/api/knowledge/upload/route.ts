@@ -185,7 +185,11 @@ export async function POST(request: NextRequest) {
   const title = String(form.get("title") || file.name).trim().slice(0, 250);
   const publisher = String(form.get("publisher") || "").trim().slice(0, 180) || null;
   const referenceCode = String(form.get("reference_code") || "").trim().slice(0, 100) || null;
-  const edition = String(form.get("edition") || "").trim().slice(0, 100) || null;\n  const sourceUrl = String(form.get("source_url") || "").trim().slice(0, 1000) || null;\n  const jurisdiction = String(form.get("jurisdiction") || "غير محدد").trim().slice(0, 180) || "غير محدد";\n  const scopeNote = String(form.get("scope_note") || "").trim().slice(0, 2000) || null;\n  if (sourceUrl && !/^https:\/\//i.test(sourceUrl)) return NextResponse.json({ error: "رابط المصدر يجب أن يبدأ بـ https://" }, { status: 400 });
+  const edition = String(form.get("edition") || "").trim().slice(0, 100) || null;
+  const sourceUrl = String(form.get("source_url") || "").trim().slice(0, 1000) || null;
+  const jurisdiction = String(form.get("jurisdiction") || "غير محدد").trim().slice(0, 180) || "غير محدد";
+  const scopeNote = String(form.get("scope_note") || "").trim().slice(0, 2000) || null;
+  if (sourceUrl && !/^https:\/\//i.test(sourceUrl)) return NextResponse.json({ error: "رابط المصدر يجب أن يبدأ بـ https://" }, { status: 400 });
   const sourceId = crypto.randomUUID();
   const safeFileName = "document." + extension;
   const storagePath = auth.user.id + "/" + sourceId + "/" + safeFileName;
