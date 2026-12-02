@@ -29,7 +29,8 @@ export default function QualityLabPage() {
   const [module, setModule] = useState(tests[0].module);
   const [runs, setRuns] = useState<Run[]>([]);
   const [active, setActive] = useState<Run | null>(null);
-  const [busy, setBusy] = useState(false);\n  const [reviewBusy, setReviewBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
