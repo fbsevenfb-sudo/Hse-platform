@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "ملف PDF غير صالح أو يتجاوز الحد الأقصى البالغ 100 MB." }, { status: 400 });
     }
 
-    const sourceId = crypto.randomUUID();
+    const sourceUrl = String(body.source_url || "").trim().slice(0, 1000) || null;\n    const jurisdiction = String(body.jurisdiction || "غير محدد").trim().slice(0, 180) || "غير محدد";\n    const scopeNote = String(body.scope_note || "").trim().slice(0, 2000) || null;\n    if (sourceUrl && !/^https:\/\//i.test(sourceUrl)) return NextResponse.json({ error: "رابط المصدر يجب أن يبدأ بـ https://" }, { status: 400 });\n\n    const sourceId = crypto.randomUUID();
     const storagePath = auth.user.id + "/" + sourceId + "/document.pdf";
     const { data: signed, error: signedError } = await supabase.storage.from("hse-knowledge").createSignedUploadUrl(storagePath);
     if (signedError || !signed) throw new Error(signedError?.message || "تعذر إنشاء رابط الرفع الآمن.");
