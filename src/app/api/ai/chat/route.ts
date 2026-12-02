@@ -61,35 +61,65 @@ export async function POST(request: NextRequest) {
     const { data: availableSources, error: sourceListError } = await supabase
       .from("knowledge_sources").select("id").eq("processing_status", "indexed").limit(1);
     if (!sourceListError && availableSources && availableSources.length > 0) {
-      const { data: matches, error: searchError } = await supabase.rpc("search_hse_knowledge", {
-        query_text: latestQuestion,
-        result_limit: 7,
-      });
-      if (!searchError && Array.isArray(matches)) {
-        citations = matches.map((item: Record<string, unknown>) => ({
-          source_id: String(item.source_id),
-          title: String(item.source_title || "مرجع غير مسمى"),
-          reference_code: typeof item.reference_code === "string" ? item.reference_code : null,
-          edition: typeof item.edition === "string" ? item.edition : null,
-          page_start: typeof item.page_start === "number" ? item.page_start : null,
-          page_end: typeof item.page_end === "number" ? item.page_end : null,
-          section_title: typeof item.section_title === "string" ? item.section_title : null,
-          clause_number: typeof item.clause_number === "string" ? item.clause_number : null,
-          location_label: typeof item.location_label === "string" ? item.location_label : null,
-          excerpt: String(item.chunk_content || "").slice(0, 1800),
-        }));
-        knowledgeState = citations.length ? "matched" : "not_found";
-        if (citations.length) {
-          knowledgeEvidence = citations.map((item, index) =>
-            "[دليل " + (index + 1) + "] المرجع: " + item.title +
-            (item.reference_code ? " | الرمز: " + item.reference_code : "") +
-            (item.edition ? " | الإصدار: " + item.edition : "") +
-            (item.page_start ? " | الصفحة: " + item.page_start + (item.page_end && item.page_end !== item.page_start ? "-" + item.page_end : "") : "") +
-            (item.clause_number ? " | البند: " + item.clause_number : "") +
-            (item.section_title ? " | القسم: " + item.section_title : "") +
-            "\\nالمقتطف:\\n" + item.excerpt
-          ).join("\\n\\n");
+      // Search both the user's natural-language question and a compact,
+      // clause-oriented query. Long prompts often make table-of-contents
+      // chunks outrank the actual requirements unless clauses are targeted.
+      const sectionCode = latestQuestion.match(/\\bCSM\\s*I[- ]?(\\d+)\\b/i)?.[1];
+      const clauseCodes = [...new Set(latestQuestion.match(/\\b\\d+\\.\\d+(?:\\.\\d+)?\\b/g) || [])];
+      const searchQueries = [latestQuestion];
+      if (/work\\s*permit|تصريح(?:ات)?\\s*العمل/i.test(latestQuestion) || sectionCode === "4") {
+        searchQueries.push(
+          "Work Permit System 4.3.1 4.3.2 4.4.1 4.4.2 4.4.3 4.5.1 4.6.1 4.6.2 4.6.3 4.6.4 4.6.5 4.6.6 4.7.1 4.7.2 4.7.3 4.7.4 4.7.5 4.8.1 4.8.2 4.8.3 4.9.1 4.9.2 4.9.3"
+        );
+      } else if (clauseCodes.length) {
+        searchQueries.push(clauseCodes.join(" "));
+      }
+      const searchResults = await Promise.all(searchQueries.map((query) =>
+        supabase.rpc("search_hse_knowledge", { query_text: query, result_limit: 18 })
+      ));
+      const merged = new Map<string, Record<string, unknown>>();
+      for (const result of searchResults) {
+        if (!result.error && Array.isArray(result.data)) {
+          for (const item of result.data as Record<string, unknown>[]) {
+            const id = String(item.chunk_id || "");
+            if (id && !merged.has(id)) merged.set(id, item);
+          }
         }
+      }
+      let rankedMatches = [...merged.values()];
+      // CSM I-4 uses numbered clauses 4.x. Prefer those actual clauses over
+      // the WSSM table-of-contents chunk (which has no matching clause number).
+      if (sectionCode === "4" || /work\\s*permit|تصريح(?:ات)?\\s*العمل/i.test(latestQuestion)) {
+        const clauseMatches = rankedMatches.filter((item) =>
+          typeof item.clause_number === "string" && /^4\\./.test(item.clause_number)
+        );
+        if (clauseMatches.length) rankedMatches = clauseMatches;
+      }
+      rankedMatches.sort((a, b) => Number(b.relevance || 0) - Number(a.relevance || 0));
+      const matches = rankedMatches.slice(0, 12);
+      citations = matches.map((item: Record<string, unknown>) => ({
+        source_id: String(item.source_id),
+        title: String(item.source_title || "مرجع غير مسمى"),
+        reference_code: typeof item.reference_code === "string" ? item.reference_code : null,
+        edition: typeof item.edition === "string" ? item.edition : null,
+        page_start: typeof item.page_start === "number" ? item.page_start : null,
+        page_end: typeof item.page_end === "number" ? item.page_end : null,
+        section_title: typeof item.section_title === "string" ? item.section_title : null,
+        clause_number: typeof item.clause_number === "string" ? item.clause_number : null,
+        location_label: typeof item.location_label === "string" ? item.location_label : null,
+        excerpt: String(item.chunk_content || "").slice(0, 1800),
+      }));
+      knowledgeState = citations.length ? "matched" : "not_found";
+      if (citations.length) {
+        knowledgeEvidence = citations.map((item, index) =>
+          "[دليل " + (index + 1) + "] المرجع: " + item.title +
+          (item.reference_code ? " | الرمز: " + item.reference_code : "") +
+          (item.edition ? " | الإصدار: " + item.edition : "") +
+          (item.page_start ? " | رقم صفحة PDF: " + item.page_start : "") +
+          (item.clause_number ? " | البند: " + item.clause_number : "") +
+          (item.section_title ? " | القسم: " + item.section_title : "") +
+          "\\nالمقتطف:\\n" + item.excerpt
+        ).join("\\n\\n");
       }
     } else if (!sourceListError) {
       knowledgeState = "empty";
