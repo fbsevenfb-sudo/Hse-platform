@@ -48,6 +48,63 @@ export async function POST(request: NextRequest) {
     imagePart = { inlineData: { mimeType: match[1], data: match[2] } };
   }
 
+  const latestQuestion = messages[messages.length - 1].content;
+  let knowledgeEvidence = "";
+  let citations: Array<{
+    source_id: string; title: string; reference_code: string | null; edition: string | null;
+    page_start: number | null; page_end: number | null; section_title: string | null;
+    clause_number: string | null; location_label: string | null; excerpt: string;
+  }> = [];
+  let knowledgeState: "matched" | "not_found" | "empty" | "unavailable" = "unavailable";
+  try {
+    const { data: availableSources, error: sourceListError } = await supabase
+      .from("knowledge_sources").select("id").eq("processing_status", "indexed").limit(1);
+    if (!sourceListError && availableSources && availableSources.length > 0) {
+      const { data: matches, error: searchError } = await supabase.rpc("search_hse_knowledge", {
+        query_text: latestQuestion,
+        result_limit: 7,
+      });
+      if (!searchError && Array.isArray(matches)) {
+        citations = matches.map((item: Record<string, unknown>) => ({
+          source_id: String(item.source_id),
+          title: String(item.source_title || "مرجع غير مسمى"),
+          reference_code: typeof item.reference_code === "string" ? item.reference_code : null,
+          edition: typeof item.edition === "string" ? item.edition : null,
+          page_start: typeof item.page_start === "number" ? item.page_start : null,
+          page_end: typeof item.page_end === "number" ? item.page_end : null,
+          section_title: typeof item.section_title === "string" ? item.section_title : null,
+          clause_number: typeof item.clause_number === "string" ? item.clause_number : null,
+          location_label: typeof item.location_label === "string" ? item.location_label : null,
+          excerpt: String(item.chunk_content || "").slice(0, 1800),
+        }));
+        knowledgeState = citations.length ? "matched" : "not_found";
+        if (citations.length) {
+          knowledgeEvidence = citations.map((item, index) =>
+            "[دليل " + (index + 1) + "] المرجع: " + item.title +
+            (item.reference_code ? " | الرمز: " + item.reference_code : "") +
+            (item.edition ? " | الإصدار: " + item.edition : "") +
+            (item.page_start ? " | الصفحة: " + item.page_start + (item.page_end && item.page_end !== item.page_start ? "-" + item.page_end : "") : "") +
+            (item.clause_number ? " | البند: " + item.clause_number : "") +
+            (item.section_title ? " | القسم: " + item.section_title : "") +
+            "\\nالمقتطف:\\n" + item.excerpt
+          ).join("\\n\\n");
+        }
+      }
+    } else if (!sourceListError) {
+      knowledgeState = "empty";
+    }
+  } catch {
+    knowledgeState = "unavailable";
+  }
+
+  const knowledgeInstruction = knowledgeState === "matched"
+    ? "تم تنفيذ بحث فعلي في مكتبة المعرفة. استخدم الأدلة التالية فقط لدعم أي ادعاء تنسبه إلى المراجع. لا تعمم ما لم يذكره المقتطف. إذا لم يكف الدليل، قل ذلك. لا تذكر رقم صفحة أو بند غير موجود في بيانات الدليل.\n\n" + knowledgeEvidence
+    : knowledgeState === "not_found"
+      ? "تم تنفيذ بحث فعلي في المراجع المفهرسة ولم تظهر مقاطع ذات صلة كافية. صرّح بوضوح أنك لم تجد المعلومة في المراجع المفهرسة. يمكنك تقديم شرح عام منفصل فقط إذا وصفته صراحة بأنه معرفة عامة غير مستندة إلى ملفات المستخدم، ولا تختلق أي استشهاد."
+      : knowledgeState === "empty"
+        ? "مكتبة المعرفة لا تحتوي حالياً على مراجع مفهرسة. لا تدّعِ البحث داخل ملفات. وضّح أن الإجابة التالية معرفة عامة وليست مستندة إلى مرجع مرفوع."
+        : "تعذر التحقق من حالة مكتبة المعرفة في هذا الطلب. لا تدّعِ أنك بحثت في الملفات ولا تنشئ استشهادات. وضّح أن التحقق من المراجع لم يكتمل.";
+
   const contents = messages.map((message, index) => ({
     role: message.role === "assistant" ? "model" : "user",
     parts: [
@@ -61,7 +118,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") }] },
+        systemInstruction: { parts: [{ text: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") + "\\n\\nتعليمات حالة مكتبة المعرفة:\\n" + knowledgeInstruction }] },
         contents,
         generationConfig: { temperature: 0.2, maxOutputTokens: 1200 },
       }),
@@ -84,7 +141,7 @@ export async function POST(request: NextRequest) {
     }
     const answer = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("").trim();
     if (typeof answer !== "string" || !answer) return NextResponse.json({ error: "لم يرجع النموذج إجابة نصية." }, { status: 502 });
-    return NextResponse.json({ message: answer });
+    return NextResponse.json({ message: answer, citations, knowledge: { status: knowledgeState, matched_chunks: citations.length } });
   } catch {
     return NextResponse.json({ error: "تعذر الوصول إلى خدمة الذكاء الاصطناعي حالياً. حاول مرة أخرى." }, { status: 502 });
   }
