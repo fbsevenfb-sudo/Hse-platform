@@ -202,3 +202,8 @@
 .facility-danger button:disabled{opacity:.35;cursor:not-allowed}
 .assistant-facility-context{display:block;color:#a9c7ae!important;margin-top:4px}
 @media(max-width:700px){.facility-select-grid,.facility-forms{grid-template-columns:1fr}.facility-danger{flex-wrap:wrap}}
+
+
+.facility-profile-editor{margin-top:18px}
+.facility-form textarea{resize:vertical;min-height:76px;line-height:1.7}
+.facility-form .regulatory-footnote{margin:0}
