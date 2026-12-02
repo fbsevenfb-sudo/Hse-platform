@@ -29,13 +29,13 @@ export default function KnowledgeLibrary() {
   const [title, setTitle] = useState("");
   const [publisher, setPublisher] = useState("");
   const [referenceCode, setReferenceCode] = useState("");
-  const [edition, setEdition] = useState("");
+  const [edition, setEdition] = useState("");\n  const [sourceUrl, setSourceUrl] = useState("");\n  const [jurisdiction, setJurisdiction] = useState("المملكة العربية السعودية");\n  const [scopeNote, setScopeNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
   async function loadSources() {
     const { data, error } = await supabase.from("knowledge_sources")
-      .select("id,title,publisher,reference_code,edition,processing_status,processing_error,page_metadata,created_at")
+      .select("id,title,publisher,reference_code,edition,processing_status,processing_error,page_metadata,created_at,source_url,jurisdiction,scope_note")
       .order("created_at", { ascending: false });
     if (error) setNotice("تعذر تحميل المراجع: " + error.message);
     else setSources((data ?? []) as KnowledgeSource[]);
@@ -63,7 +63,7 @@ export default function KnowledgeLibrary() {
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify({
         file_name: file.name, file_size: file.size, title: title.trim() || file.name,
-        publisher, reference_code: referenceCode, edition,
+        publisher, reference_code: referenceCode, edition, source_url: sourceUrl, jurisdiction, scope_note: scopeNote,
       }),
     });
     const prepared = await prepResponse.json();
@@ -136,13 +136,13 @@ export default function KnowledgeLibrary() {
         form.append("title", title.trim() || file.name);
         form.append("publisher", publisher);
         form.append("reference_code", referenceCode);
-        form.append("edition", edition);
+        form.append("edition", edition);\n        form.append("source_url", sourceUrl);\n        form.append("jurisdiction", jurisdiction);\n        form.append("scope_note", scopeNote);
         const response = await fetch("/api/knowledge/upload", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "تعذر فهرسة المستند.");
         setNotice("تمت الفهرسة بنجاح. المقاطع المفهرسة: " + result.indexed_chunks);
       }
-      setFile(null); setTitle(""); setPublisher(""); setReferenceCode(""); setEdition("");
+      setFile(null); setTitle(""); setPublisher(""); setReferenceCode(""); setEdition(""); setSourceUrl(""); setJurisdiction("المملكة العربية السعودية"); setScopeNote("");
       await loadSources();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "حدث خطأ غير متوقع.");
@@ -166,18 +166,18 @@ export default function KnowledgeLibrary() {
           <label>اسم المرجع<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: Construction Safety Manual" /></label>
           <label>الجهة الناشرة<input value={publisher} onChange={(e) => setPublisher(e.target.value)} placeholder="مثال: Saudi Aramco" /></label>
           <label>رقم المرجع<input value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} placeholder="مثال: CSM" /></label>
-          <label>الإصدار<input value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="مثال: 5th Edition" /></label>
+          <label>الإصدار<input value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="مثال: 5th Edition" /></label>\n          <label>النطاق / الولاية<input value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} placeholder="السعودية، OSHA US، إرشادات دولية..." /></label>\n          <label className="knowledge-field-wide">رابط المصدر الرسمي<input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." /></label>\n          <label className="knowledge-field-wide">ملاحظة النطاق والاستخدام<textarea rows={2} value={scopeNote} onChange={(e) => setScopeNote(e.target.value)} placeholder="ما الذي يغطيه المرجع؟ وما حدوده؟" /></label>
         </div>
         <button className="primary-btn" type="submit" disabled={!file || busy}>{busy ? "جارٍ رفع وفهرسة المرجع..." : "رفع وفهرسة المرجع"}</button>
       </form>
       {notice && <p className="knowledge-notice" role="status">{notice}</p>}
-      <div className="knowledge-source-list">
+\n      <div className="knowledge-catalog">\n        <div className="knowledge-list-head"><b>مراجع مجانية موثوقة للبدء</b><span>روابط من الجهات الناشرة مباشرة</span></div>\n        <p className="knowledge-catalog-note">افتح المرجع الرسمي واحفظ ملف PDF، ثم ارفعه من النموذج أعلاه. أضف بيانات الجهة والإصدار والنطاق كما هي موضحة لكل مرجع. توفر الملف لا يعني أنه تشريع سعودي أو أنه أحدث إصدار.</p>\n        <div className="knowledge-catalog-grid">\n          <article className="knowledge-catalog-item"><b>لائحة إدارة السلامة والصحة المهنية</b><small>وزارة الموارد البشرية والتنمية الاجتماعية · النسخة المنشورة على موقع الوزارة</small><small>المملكة العربية السعودية</small><p>مرجع تنظيمي سعودي لإدارة السلامة والصحة المهنية على مستوى المنشأة.</p><a href="https://www.hrsd.gov.sa/sites/default/files/2023-02/161238_0.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>السياسة الوطنية للسلامة والصحة المهنية</b><small>وزارة الموارد البشرية والتنمية الاجتماعية · 1442هـ</small><small>المملكة العربية السعودية</small><p>السياسة الوطنية وأهدافها ومبادئها؛ لا تغني عن اللوائح والقرارات التنفيذية السارية.</p><a href="https://www.hrsd.gov.sa/sites/default/files/2023-02/E01042021.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>إرشادات الوقاية من التعرض للشمس والإجهاد الحراري</b><small>وزارة الموارد البشرية والتنمية الاجتماعية · 2021</small><small>المملكة العربية السعودية</small><p>إرشادات الوقاية من العمل في الأجواء الحارة؛ تحقق من التحديثات والقرارات السارية.</p><a href="https://www.hrsd.gov.sa/sites/default/files/2023-06/Procedural%20Guidelines%20for%20Occupational%20Safety%20and%20Health%20For%20preventing%20the%20Effects%20of%20Exposure%20to%20Direct%20Sun%20and%20Heat%20Stress%202021.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>Recommended Practices for Safety and Health Programs</b><small>OSHA · 2016</small><small>الولايات المتحدة — إرشادات فنية</small><p>إطار لبناء برامج إدارة السلامة والصحة؛ ليس تشريعاً سعودياً.</p><a href="https://www.osha.gov/sites/default/files/publications/OSHA3885.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>Small Business Safety and Health Handbook</b><small>OSHA · 2015</small><small>الولايات المتحدة — دليل إرشادي</small><p>قوائم تحقق وأمثلة للتفتيش وتحديد المخاطر؛ يلزم تكييفه مع الأنظمة المحلية.</p><a href="https://www.osha.gov/sites/default/files/publications/SMALL-BUSINESS.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>ILO-OSH 2001 — Guidelines on OSH Management Systems</b><small>منظمة العمل الدولية ILO · 2001</small><small>إرشادات دولية</small><p>إطار إرشادي لنظم إدارة السلامة والصحة المهنية؛ ليس معيار ISO أو تشريعاً بذاته.</p><a href="https://www.ilo.org/media/268821/download" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>Best Practices: Engineering Controls, Work Practices and Administrative Controls</b><small>NIOSH / CDC · 2015</small><small>الولايات المتحدة — إرشادات فنية</small><p>مبادئ اختيار الضوابط الهندسية ووسائل التحكم في التعرض؛ ليس تشريعاً سعودياً.</p><a href="https://www.cdc.gov/niosh/docs/2015-197/pdfs/2015-197.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n          <article className="knowledge-catalog-item"><b>Investigating Accidents and Incidents — HSG245</b><small>UK HSE · 2004</small><small>المملكة المتحدة — دليل إرشادي</small><p>منهجية جمع المعلومات وتحليل الحوادث وتحديد إجراءات التحكم؛ تحقق من حداثة الملاءمة.</p><a href="https://www.hse.gov.uk/Pubns/hsg245.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>\n        </div>\n      </div>\n      <div className="knowledge-source-list">
         <div className="knowledge-list-head"><b>المراجع المسجلة</b><button type="button" onClick={() => void loadSources()}>تحديث القائمة ↻</button></div>
         {sources.length === 0 ? <div className="knowledge-empty">لم تضف أي مرجع بعد. ابدأ برفع دليل HSE موثوق.</div> :
           sources.map((source) => <article className="knowledge-source" key={source.id}>
             <div className="knowledge-doc-icon">PDF</div>
             <div className="knowledge-source-main"><b>{source.title}</b>
-              <small>{[source.publisher, source.reference_code, source.edition].filter(Boolean).join(" · ") || "بيانات مرجع غير مكتملة"}</small>
+              <small>{[source.publisher, source.reference_code, source.edition, source.jurisdiction].filter(Boolean).join(" · ") || "بيانات مرجع غير مكتملة"}\n              {source.scope_note && <small>{source.scope_note}</small>}\n              {source.source_url && <a className="knowledge-source-link" href={source.source_url} target="_blank" rel="noopener noreferrer">المصدر الأصلي ↗</a>}</small>
               {source.processing_error && <small className="knowledge-error">{source.processing_error}</small>}
               {source.processing_status === "processing" && source.page_metadata?.page_count ? <small>التقدم: {source.page_metadata.progress_pages ?? 0} / {source.page_metadata.page_count} صفحة</small> : null}
             </div>
