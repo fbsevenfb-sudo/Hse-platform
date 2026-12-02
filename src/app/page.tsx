@@ -1,11 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import HSEAssistant from "@/components/hse-assistant";
 import KnowledgeLibrary from "@/components/knowledge-library";
 import RegulatorySettings from "@/components/regulatory-settings";
+import FacilityManager from "@/components/facility-manager";
+import type { HSERegulatoryProfile } from "@/lib/ai/regulatory-context";
 
 type Task = {
   id: string;
@@ -38,6 +40,12 @@ export default function Home() {
   const [taskCategory, setTaskCategory] = useState("daily");
   const [taskPriority, setTaskPriority] = useState("medium");
   const [taskDate, setTaskDate] = useState("");
+  const [activeRegulatoryProfile, setActiveRegulatoryProfile] = useState<HSERegulatoryProfile | undefined>(undefined);
+  const [activeFacilityLabel, setActiveFacilityLabel] = useState("السياق الافتراضي للحساب");
+  const handleFacilityContext = useCallback((profile: HSERegulatoryProfile | undefined, label: string) => {
+    setActiveRegulatoryProfile(profile);
+    setActiveFacilityLabel(label);
+  }, []);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -149,7 +157,7 @@ export default function Home() {
         <p className="side-caption">مساحة العمل الشخصية</p>
         <nav className="app-nav">
           <a className="selected" href="#overview">▦　نظرة عامة</a>
-          <a href="#regulatory-settings">⚙　إعدادات الدولة والمنشأة</a>
+          <a href="#facilities">⌂　المنشآت ومواقع العمل</a>\n          <a href="#regulatory-settings">⚙　إعدادات الدولة والمنشأة</a>
           <a href="#tasks">☷　مهامي اليومية</a>
           <a href="#modules">⌕　التفتيش الميداني</a>
           <a href="#modules">◈　إدارة المخاطر</a>
@@ -167,7 +175,7 @@ export default function Home() {
           <p>نظّم مهامك، تابع ملاحظاتك، وطوّر خبرتك في الصحة والسلامة والبيئة من مكان واحد.</p></div>
           <div className="welcome-symbol" aria-hidden="true">✓</div>
         </section>
-        <RegulatorySettings userId={user.id} />
+        <FacilityManager userId={user.id} onContextChange={handleFacilityContext} />\n        <RegulatorySettings userId={user.id} />
         <section className="stats-grid">
           <article><span>إجمالي المهام</span><strong>{tasks.length}</strong><small>المهام المسجلة</small></article>
           <article><span>مهام مفتوحة</span><strong>{openCount}</strong><small>تحتاج إلى متابعة</small></article>
@@ -193,7 +201,7 @@ export default function Home() {
               }
             </div>
           </div>
-          <HSEAssistant />
+          <HSEAssistant regulatoryProfile={activeRegulatoryProfile} facilityLabel={activeFacilityLabel} />
         </section>
         <section className="modules-section" id="modules"><span className="eyebrow">YOUR HSE TOOLKIT</span><h2>أقسام مساحة العمل</h2><div className="mini-modules">
           <article><b>01 / التفتيش</b><h3>التفتيش الميداني</h3><p>قوائم تحقق وملاحظات ومتابعة الإغلاق.</p></article>
