@@ -12,7 +12,7 @@ type KnowledgeSource = {
   processing_status: "pending" | "processing" | "indexed" | "failed";
   processing_error: string | null;
   page_metadata: { indexed_chunks?: number; page_count?: number | null; progress_pages?: number } | null;
-  created_at: string;
+  created_at: string;\n  source_url: string | null;\n  jurisdiction: string | null;\n  scope_note: string | null;
 };
 
 const statusLabels = {
