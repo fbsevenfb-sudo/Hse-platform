@@ -9,7 +9,7 @@ type ChatMessage = { role: "user" | "assistant"; content: string; citations?: Ci
 type AttachedImage = { dataUrl: string; name: string };
 type HSEModule = "general" | "inspection" | "risk_assessment" | "incident" | "corrective_action" | "reporting" | "learning" | "knowledge";
 
-export default function HSEAssistant() {
+export default function HSEAssistant({ regulatoryProfile: activeProfile, facilityLabel }: { regulatoryProfile?: HSERegulatoryProfile; facilityLabel?: string }) {
   const supabase = useMemo(() => createClient(), []);
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: "assistant", content: "مرحباً! أنا مساعد HSE. أستطيع مساعدتك في فهم المخاطر، صياغة الملاحظات، وتجهيز مسودات التقارير. اكتب سؤالك أو أرفق صورة لملاحظة تريد مناقشتها." },
@@ -58,7 +58,7 @@ export default function HSEAssistant() {
       const token = session?.access_token;
       if (!session || !token) throw new Error("انتهت جلستك. سجّل الدخول مجدداً.");
       const { data: profileRow } = await supabase.from("profiles").select("hse_regulatory_profile").eq("id", session.user.id).maybeSingle();
-      const regulatoryProfile = profileRow?.hse_regulatory_profile as HSERegulatoryProfile | undefined;
+      const regulatoryProfile = activeProfile ?? (profileRow?.hse_regulatory_profile as HSERegulatoryProfile | undefined);
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
@@ -78,7 +78,7 @@ export default function HSEAssistant() {
   return (
     <section className="assistant-workspace" aria-label="مساعد HSE">
       <div className="assistant-head">
-        <div className="assistant-title"><span className="ai-orb">✳</span><div><span className="eyebrow green">HSE AI COPILOT</span><h2>مساعدك الذكي</h2><small>محادثة مهنية وتحليل صور مبدئي لملاحظات السلامة</small></div></div>
+        <div className="assistant-title"><span className="ai-orb">✳</span><div><span className="eyebrow green">HSE AI COPILOT</span><h2>مساعدك الذكي</h2><small>محادثة مهنية وتحليل صور مبدئي لملاحظات السلامة</small>{facilityLabel && <small className="assistant-facility-context">السياق النشط: {facilityLabel}</small>}</div></div>
         <label className="soft-pill">سياق المساعدة <select value={module} onChange={(event) => setModule(event.target.value as HSEModule)} disabled={busy}><option value="general">عام</option><option value="inspection">التفتيش</option><option value="risk_assessment">تقييم المخاطر</option><option value="incident">الحوادث والتحقيق</option><option value="corrective_action">الإجراءات التصحيحية</option><option value="reporting">التقارير</option><option value="learning">التعلم والتطوير</option><option value="knowledge">مكتبة المعرفة</option></select></label>
       </div>
       <div className="assistant-messages" aria-live="polite">
