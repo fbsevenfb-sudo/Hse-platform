@@ -192,7 +192,7 @@ export async function POST(request: NextRequest) {
             contents,
             generationConfig: { temperature: 0.2, maxOutputTokens: 6000 },
           }),
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(10000),
         });
         const candidatePayload = await candidateResponse.json().catch(() => ({}));
         upstream = candidateResponse;
@@ -209,6 +209,64 @@ export async function POST(request: NextRequest) {
         transportFailures += 1;
         console.warn("Gemini model request failed before a response; trying fallback", {
           model: candidateModel,
+          reason: error instanceof Error ? error.name + ": " + error.message : String(error),
+        });
+      }
+    }
+
+    // Optional no-cost backup provider. It is only used when a Groq key is explicitly
+    // configured in the server environment; never upgrade the account or enable billing.
+    // Groq's text endpoint cannot analyze the attached image, so image requests stay on Gemini.
+    const groqApiKey = process.env.GROQ_API_KEY;
+    if ((!upstream || !upstream.ok) && groqApiKey && !imagePart) {
+      try {
+        const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + groqApiKey,
+          },
+          body: JSON.stringify({
+            model: process.env.HSE_GROQ_MODEL || "openai/gpt-oss-20b",
+            messages: [
+              {
+                role: "system",
+                content: buildHSESystemPrompt(body.module && (HSE_MODULES as readonly string[]).includes(body.module) ? body.module : "general") +
+                  "\n\nتعليمات حالة مكتبة المعرفة:\n" + knowledgeInstruction,
+              },
+              ...messages.map((message) => ({
+                role: message.role === "assistant" ? "assistant" : "user",
+                content: message.content,
+              })),
+            ],
+            temperature: 0.2,
+            max_completion_tokens: 6000,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const groqPayload = await groqResponse.json().catch(() => ({}));
+        if (groqResponse.ok) {
+          const groqAnswer = groqPayload.choices?.[0]?.message?.content;
+          if (typeof groqAnswer === "string" && groqAnswer.trim()) {
+            const answer = groqAnswer.trim();
+            const quality = evaluateHSEAnswerQuality(answer, citations, knowledgeState);
+            return NextResponse.json({
+              message: answer,
+              citations,
+              knowledge: { status: knowledgeState, matched_chunks: citations.length },
+              quality,
+              provider: "groq",
+            });
+          }
+          console.warn("Groq backup returned no text content");
+        } else {
+          console.warn("Groq backup provider request failed", {
+            httpStatus: groqResponse.status,
+            providerCode: typeof groqPayload.error?.code === "string" ? groqPayload.error.code : "UNKNOWN",
+          });
+        }
+      } catch (error) {
+        console.warn("Groq backup provider request failed before a response", {
           reason: error instanceof Error ? error.name + ": " + error.message : String(error),
         });
       }
