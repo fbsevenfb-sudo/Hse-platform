@@ -3,6 +3,7 @@ import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
+import { extractReferenceMetadata } from "@/lib/knowledge-metadata";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -235,7 +236,15 @@ export async function POST(request: NextRequest) {
     }
 
     const pageNumbers = units.map((unit) => unit.page).filter((page): page is number => typeof page === "number");
+    const extracted = extractReferenceMetadata(units.slice(0, 5).map((unit) => unit.text).join("\n"), file.name);
+    const autoMetadata = { ...extracted, extracted_at: new Date().toISOString() };
     const { error: finishError } = await supabase.from("knowledge_sources").update({
+      title: extracted.title || title,
+      publisher: publisher || extracted.publisher,
+      reference_code: referenceCode || extracted.reference_code,
+      edition: edition || extracted.edition,
+      source_url: sourceUrl || extracted.source_url,
+      jurisdiction: extracted.jurisdiction || jurisdiction,
       processing_status: "indexed",
       processed_at: new Date().toISOString(),
       processing_error: null,
@@ -244,6 +253,7 @@ export async function POST(request: NextRequest) {
         indexed_chunks: chunks.length,
         page_count: pageNumbers.length ? Math.max(...pageNumbers) : null,
         extraction_type: extension,
+        auto_metadata: autoMetadata,
       },
     }).eq("id", sourceId);
     if (finishError) throw new Error(finishError.message);
