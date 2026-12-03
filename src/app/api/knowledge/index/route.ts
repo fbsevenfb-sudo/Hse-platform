@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { extractReferenceMetadata } from "@/lib/knowledge-metadata";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
     const complete = body.complete === true;
 
     const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
-      .select("id,owner_id,processing_status,page_metadata")
+      .select("id,owner_id,title,publisher,reference_code,edition,source_url,jurisdiction,scope_note,processing_status,page_metadata,storage_path")
       .eq("id", sourceId).eq("owner_id", auth.user.id).maybeSingle();
     if (sourceError || !source) return NextResponse.json({ error: "المرجع غير موجود أو لا تملك صلاحية الوصول إليه." }, { status: 404 });
     if (source.processing_status === "indexed") return NextResponse.json({ success: true, already_indexed: true });
@@ -97,9 +98,23 @@ export async function POST(request: NextRequest) {
       const oldMeta = (source.page_metadata || {}) as Record<string, unknown>;
       const priorPages = Number(oldMeta.progress_pages || 0);
       const processedPages = Math.min(totalPages, Math.max(priorPages, pageEnd));
-      const { error: progressError } = await supabase.from("knowledge_sources").update({
+      const update: Record<string, unknown> = {
         page_metadata: { ...oldMeta, page_count: totalPages, progress_pages: processedPages, indexed_chunks: Number(oldMeta.indexed_chunks || 0) + inserted, extraction_type: "pdf" },
-      }).eq("id", sourceId).eq("owner_id", auth.user.id);
+      };
+      if (pageStart === 1) {
+        const firstPages = units.slice(0, 3).map((unit) => unit.text).join("\n");
+        const extracted = extractReferenceMetadata(firstPages, String(source.storage_path || source.title || "HSE reference"));
+        const autoMetadata = { ...extracted, extracted_at: new Date().toISOString() };
+        update.page_metadata = { ...(update.page_metadata as Record<string, unknown>), auto_metadata: autoMetadata };
+        if (!source.publisher && extracted.publisher) update.publisher = extracted.publisher;
+        if (!source.reference_code && extracted.reference_code) update.reference_code = extracted.reference_code;
+        if (!source.edition && extracted.edition) update.edition = extracted.edition;
+        if (!source.source_url && extracted.source_url) update.source_url = extracted.source_url;
+        if (extracted.jurisdiction && (!source.jurisdiction || source.jurisdiction === "غير محدد" || source.jurisdiction === "المملكة العربية السعودية")) update.jurisdiction = extracted.jurisdiction;
+        if (extracted.title && extracted.confidence !== "low") update.title = extracted.title;
+      }
+      const { error: progressError } = await supabase.from("knowledge_sources").update(update)
+        .eq("id", sourceId).eq("owner_id", auth.user.id);
       if (progressError) throw new Error(progressError.message);
     }
 
