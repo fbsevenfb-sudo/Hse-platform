@@ -11,7 +11,7 @@ type KnowledgeSource = {
   edition: string | null;
   processing_status: "pending" | "processing" | "indexed" | "failed";
   processing_error: string | null;
-  page_metadata: { indexed_chunks?: number; page_count?: number | null; progress_pages?: number } | null;
+  page_metadata: { indexed_chunks?: number; page_count?: number | null; progress_pages?: number; auto_metadata?: { reference_type?: string; confidence?: string; verification_status?: string } } | null;
   created_at: string;
   source_url: string | null;
   jurisdiction: string | null;
@@ -48,6 +48,27 @@ export default function KnowledgeLibrary() {
   }
 
   useEffect(() => { void loadSources(); }, []);
+
+  async function extractExistingMetadata() {
+    if (busy) return;
+    setBusy(true);
+    setNotice("جارٍ استخراج بيانات المراجع الموجودة في المكتبة...");
+    try {
+      const token = await getToken();
+      const response = await fetch("/api/knowledge/metadata", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "تعذر استخراج البيانات.");
+      setNotice("اكتمل الفحص: تمت معالجة " + result.updated + " مرجع، وتم تجاوز " + result.skipped + " مرجع لعدم توفر نص كافٍ.");
+      await loadSources();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "تعذر استخراج بيانات المراجع.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null;
@@ -171,14 +192,9 @@ export default function KnowledgeLibrary() {
         <label className="knowledge-file"> <span>{file ? file.name : "اختر ملف PDF أو Word أو Excel"}</span>
           <input type="file" accept=".pdf,.docx,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onChange={chooseFile} />
         </label>
-        <div className="knowledge-fields">
-          <label>اسم المرجع<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: Construction Safety Manual" /></label>
-          <label>الجهة الناشرة<input value={publisher} onChange={(e) => setPublisher(e.target.value)} placeholder="مثال: Saudi Aramco" /></label>
-          <label>رقم المرجع<input value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} placeholder="مثال: CSM" /></label>
-          <label>الإصدار<input value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="مثال: 5th Edition" /></label>
-          <label>النطاق / الولاية<input value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} placeholder="السعودية، OSHA US، إرشادات دولية..." /></label>
-          <label className="knowledge-field-wide">رابط المصدر الرسمي<input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://..." /></label>
-          <label className="knowledge-field-wide">ملاحظة النطاق والاستخدام<textarea rows={2} value={scopeNote} onChange={(e) => setScopeNote(e.target.value)} placeholder="ما الذي يغطيه المرجع؟ وما حدوده؟" /></label>
+        <div className="knowledge-auto-metadata">
+          <b>التصنيف التلقائي مفعّل</b>
+          <p>ستستخرج المنصة اسم المرجع والجهة ورقم المرجع والسنة والنطاق ونوع الوثيقة من محتوى الملف قدر الإمكان. لن تحتاج إلى تعبئة هذه الحقول يدوياً.</p>
         </div>
         <button className="primary-btn" type="submit" disabled={!file || busy}>{busy ? "جارٍ رفع وفهرسة المرجع..." : "رفع وفهرسة المرجع"}</button>
       </form>
@@ -186,7 +202,7 @@ export default function KnowledgeLibrary() {
 
       <div className="knowledge-catalog">
         <div className="knowledge-list-head"><b>مراجع مجانية موثوقة للبدء</b><span>روابط من الجهات الناشرة مباشرة</span></div>
-        <p className="knowledge-catalog-note">افتح المرجع الرسمي واحفظ ملف PDF، ثم ارفعه من النموذج أعلاه. أضف بيانات الجهة والإصدار والنطاق كما هي موضحة لكل مرجع. توفر الملف لا يعني أنه تشريع سعودي أو أنه أحدث إصدار.</p>
+        <p className="knowledge-catalog-note">افتح المرجع الرسمي واحفظ ملف PDF، ثم ارفعه فقط. تتولى المنصة استخراج بياناته تلقائياً. توفر الملف لا يعني أنه تشريع سعودي أو أنه أحدث إصدار.</p>
         <div className="knowledge-catalog-grid">
           <article className="knowledge-catalog-item"><b>لائحة إدارة السلامة والصحة المهنية</b><small>وزارة الموارد البشرية والتنمية الاجتماعية · النسخة المنشورة على موقع الوزارة</small><small>المملكة العربية السعودية</small><p>مرجع تنظيمي سعودي لإدارة السلامة والصحة المهنية على مستوى المنشأة.</p><a href="https://www.hrsd.gov.sa/sites/default/files/2023-02/161238_0.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>
           <article className="knowledge-catalog-item"><b>السياسة الوطنية للسلامة والصحة المهنية</b><small>وزارة الموارد البشرية والتنمية الاجتماعية · 1442هـ</small><small>المملكة العربية السعودية</small><p>السياسة الوطنية وأهدافها ومبادئها؛ لا تغني عن اللوائح والقرارات التنفيذية السارية.</p><a href="https://www.hrsd.gov.sa/sites/default/files/2023-02/E01042021.pdf" target="_blank" rel="noopener noreferrer">فتح / تحميل PDF الرسمي ↗</a></article>
@@ -199,13 +215,14 @@ export default function KnowledgeLibrary() {
         </div>
       </div>
       <div className="knowledge-source-list">
-        <div className="knowledge-list-head"><b>المراجع المسجلة</b><button type="button" onClick={() => void loadSources()}>تحديث القائمة ↻</button></div>
+        <div className="knowledge-list-head"><b>المراجع المسجلة</b><div><button type="button" onClick={() => void extractExistingMetadata()} disabled={busy}>{busy ? "جارٍ الاستخراج..." : "استخراج بيانات الملفات الموجودة ✨"}</button><button type="button" onClick={() => void loadSources()}>تحديث القائمة ↻</button></div></div>
         {sources.length === 0 ? <div className="knowledge-empty">لم تضف أي مرجع بعد. ابدأ برفع دليل HSE موثوق.</div> :
           sources.map((source) => <article className="knowledge-source" key={source.id}>
             <div className="knowledge-doc-icon">PDF</div>
             <div className="knowledge-source-main"><b>{source.title}</b>
               <small>{[source.publisher, source.reference_code, source.edition, source.jurisdiction].filter(Boolean).join(" · ") || "بيانات مرجع غير مكتملة"}</small>
               {source.scope_note && <small>{source.scope_note}</small>}
+              {source.page_metadata?.auto_metadata && <small>النوع: {source.page_metadata.auto_metadata.reference_type || "غير محدد"} · ثقة الاستخراج: {source.page_metadata.auto_metadata.confidence === "high" ? "عالية" : source.page_metadata.auto_metadata.confidence === "medium" ? "متوسطة" : "منخفضة"} · الحالة: يحتاج التحقق من التحديث</small>}
               {source.source_url && <a className="knowledge-source-link" href={source.source_url} target="_blank" rel="noopener noreferrer">المصدر الأصلي ↗</a>}
               {source.processing_error && <small className="knowledge-error">{source.processing_error}</small>}
               {source.processing_status === "processing" && source.page_metadata?.page_count ? <small>التقدم: {source.page_metadata.progress_pages ?? 0} / {source.page_metadata.page_count} صفحة</small> : null}
