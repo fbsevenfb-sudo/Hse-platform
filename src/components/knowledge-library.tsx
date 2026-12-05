@@ -105,39 +105,71 @@ export default function KnowledgeLibrary() {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/legacy/build/pdf.worker.mjs`;
     const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true }).promise;
     const totalPages = pdf.numPages;
-    const batchSize = 12;
+    const batchSize = 8;
     let indexedChunks = 0;
+    let ocrWorker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | null = null;
+    let ocrPages = 0;
 
-    for (let start = 1; start <= totalPages; start += batchSize) {
-      const end = Math.min(start + batchSize - 1, totalPages);
-      const units: Array<{ page: number; text: string }> = [];
-      for (let pageNumber = start; pageNumber <= end; pageNumber++) {
-        const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        const lines: Array<{ y: number; parts: string[] }> = [];
-        for (const raw of content.items as Array<{ str?: string; transform?: number[] }>) {
-          const value = raw.str?.trim();
-          if (!value) continue;
-          const y = Math.round(raw.transform?.[5] ?? 0);
-          let line = lines.find((item) => Math.abs(item.y - y) <= 2);
-          if (!line) { line = { y, parts: [] }; lines.push(line); }
-          line.parts.push(value);
+    try {
+      for (let start = 1; start <= totalPages; start += batchSize) {
+        const end = Math.min(start + batchSize - 1, totalPages);
+        const units: Array<{ page: number; text: string; ocr?: boolean }> = [];
+        for (let pageNumber = start; pageNumber <= end; pageNumber++) {
+          const page = await pdf.getPage(pageNumber);
+          const content = await page.getTextContent();
+          const lines: Array<{ y: number; parts: string[] }> = [];
+          for (const raw of content.items as Array<{ str?: string; transform?: number[] }>) {
+            const value = raw.str?.trim();
+            if (!value) continue;
+            const y = Math.round(raw.transform?.[5] ?? 0);
+            let line = lines.find((item) => Math.abs(item.y - y) <= 2);
+            if (!line) { line = { y, parts: [] }; lines.push(line); }
+            line.parts.push(value);
+          }
+          let text = lines.sort((a, b) => b.y - a.y).map((line) => line.parts.join(" ")).join("\n").trim();
+          let usedOcr = false;
+
+          // Scanned/image-only pages usually have no selectable text. OCR only those pages.
+          if (text.replace(/\s/g, "").length < 25) {
+            if (!ocrWorker) {
+              setNotice("اكتشف النظام صفحات مصوّرة. جارٍ تحميل محرك OCR المجاني للغة العربية والإنجليزية...");
+              const { createWorker } = await import("tesseract.js");
+              ocrWorker = await createWorker("ara+eng", 1);
+            }
+            const viewport = page.getViewport({ scale: 1.65 });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const context = canvas.getContext("2d", { alpha: false });
+            if (!context) throw new Error("تعذر تجهيز صورة الصفحة لمعالج OCR.");
+            await page.render({ canvas, canvasContext: context, viewport }).promise;
+            const recognized = await ocrWorker.recognize(canvas);
+            text = recognized.data.text.trim();
+            canvas.width = 0;
+            canvas.height = 0;
+            usedOcr = true;
+            if (text.replace(/\s/g, "").length >= 10) ocrPages++;
+          }
+          units.push({ page: pageNumber, text, ocr: usedOcr });
+          setNotice(usedOcr
+            ? "جارٍ التعرف الضوئي على الصفحة " + pageNumber + " من " + totalPages + "..."
+            : "جارٍ قراءة صفحات المرجع: " + pageNumber + " من " + totalPages + "...");
         }
-        units.push({ page: pageNumber, text: lines.sort((a, b) => b.y - a.y).map((line) => line.parts.join(" ")).join("\n") });
+
+        const response = await fetch("/api/knowledge/index", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ source_id: prepared.source_id, total_pages: totalPages, page_start: start, page_end: end, units }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error("فشلت فهرسة الصفحات " + start + "–" + end + ": " + (result.error || "خطأ غير معروف"));
+        indexedChunks += Number(result.inserted_chunks || 0);
+        setNotice("جارٍ فهرسة المرجع: " + end + " من " + totalPages + " صفحة (" + Math.round(end / totalPages * 100) + "%)");
       }
-
-      const response = await fetch("/api/knowledge/index", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ source_id: prepared.source_id, total_pages: totalPages, page_start: start, page_end: end, units }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error("فشلت فهرسة الصفحات " + start + "–" + end + ": " + (result.error || "خطأ غير معروف"));
-      indexedChunks += Number(result.inserted_chunks || 0);
-      setNotice("جارٍ فهرسة المرجع: " + end + " من " + totalPages + " صفحة (" + Math.round(end / totalPages * 100) + "%)");
+    } finally {
+      if (ocrWorker) await ocrWorker.terminate();
+      await pdf.destroy();
     }
-
-    await pdf.destroy();
     const finishResponse = await fetch("/api/knowledge/index", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
@@ -145,7 +177,7 @@ export default function KnowledgeLibrary() {
     });
     const finish = await finishResponse.json();
     if (!finishResponse.ok || !finish.success) throw new Error(finish.error || "لم يعثر النظام على نص قابل للفهرسة. قد يكون الملف مصوراً ويحتاج OCR.");
-    setNotice("اكتملت الفهرسة بنجاح: " + totalPages + " صفحة، " + finish.indexed_chunks + " مقطع قابل للبحث.");
+    setNotice("اكتملت الفهرسة بنجاح: " + totalPages + " صفحة، " + finish.indexed_chunks + " مقطع قابل للبحث." + (ocrPages ? " · تمت معالجة " + ocrPages + " صفحة بتقنية OCR." : ""));
   }
 
   async function upload(event: FormEvent<HTMLFormElement>) {
