@@ -5,7 +5,7 @@ import { extractReferenceMetadata } from "@/lib/knowledge-metadata";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-type PageUnit = { page: number; text: string };
+type PageUnit = { page: number; text: string; ocr?: boolean };
 
 function splitPage(unit: PageUnit, sourceId: string, ownerId: string) {
   const text = unit.text.replace(/\u0000/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
@@ -33,7 +33,7 @@ function splitPage(unit: PageUnit, sourceId: string, ownerId: string) {
         section_title: null,
         clause_number: /(?:^|\n)\s*(\d+(?:\.\d+){1,5})\s*(?=[A-Za-z\u0600-\u06FF])/m.exec(content)?.[1] ?? null,
         location_label: "صفحة " + unit.page,
-        metadata: { extraction: "browser_pdf_text" },
+        metadata: { extraction: unit.ocr ? "browser_ocr_tesseract" : "browser_pdf_text" },
       });
     }
     if (end >= text.length) break;
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
       const priorPages = Number(oldMeta.progress_pages || 0);
       const processedPages = Math.min(totalPages, Math.max(priorPages, pageEnd));
       const update: Record<string, unknown> = {
-        page_metadata: { ...oldMeta, page_count: totalPages, progress_pages: processedPages, indexed_chunks: Number(oldMeta.indexed_chunks || 0) + inserted, extraction_type: "pdf" },
+        page_metadata: { ...oldMeta, page_count: totalPages, progress_pages: processedPages, indexed_chunks: Number(oldMeta.indexed_chunks || 0) + inserted, ocr_pages: Number(oldMeta.ocr_pages || 0) + units.filter((unit) => unit.ocr).length, extraction_type: Number(oldMeta.ocr_pages || 0) + units.filter((unit) => unit.ocr).length > 0 ? "pdf_with_ocr" : "pdf" },
       };
       if (pageStart === 1) {
         const firstPages = units.slice(0, 3).map((unit) => unit.text).join("\n");
